@@ -1325,7 +1325,25 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden && usu
 setInterval(() => { if(!document.hidden && usuarioAtual && (modoOffline || marcasPendentes().length)) sincronizar(); }, 15000);
 document.getElementById('redeBtn').onclick = () => { aviso('tentando conectar...'); sincronizar(); };
 
-function remaining(item){ return Math.max(0, fmtQty(item.weekQty - item.haveQty)); }
+/* para quanto tempo é a compra: quinzena (2 semanas) ou mês (4). Vale para o carrinho e a meta de casa. */
+let periodoCompra = 'quinzena';
+try{ if(localStorage.getItem('periodoCompra') === 'mes') periodoCompra = 'mes'; }catch(e){}
+function meta(item){ return fmtQty(item.weekQty * (periodoCompra === 'mes' ? WEEKS_PER_MONTH : 2)); }
+function remaining(item){ return Math.max(0, fmtQty(meta(item) - item.haveQty)); }
+function seletorPeriodo(){
+  const barra = el('div', 'nota-row');
+  barra.id = 'seletorPeriodo';
+  barra.style.margin = '0 0 12px';
+  [['quinzena', 'QUINZENA'], ['mes', 'MENSAL']].forEach(([p, txt]) => {
+    const bt = el('button', 'user-act', (periodoCompra === p ? '● ' : '') + txt);
+    bt.type = 'button';
+    bt.style.flex = '1';
+    bt.setAttribute('aria-pressed', periodoCompra === p);
+    bt.onclick = () => { periodoCompra = p; try{ localStorage.setItem('periodoCompra', p); }catch(e){} render(); };
+    barra.appendChild(bt);
+  });
+  return barra;
+}
 function custoMes(item){ return monthQty(item) * item.price; }
 function custoSemana(item){ return item.weekQty * item.price; }
 function custoFalta(item){ return remaining(item) * item.price; }
@@ -1821,7 +1839,7 @@ function renderFinanceiro(){
 
   // Orçamento da compra atual
   const b4 = finBlock('ORÇAMENTO DA COMPRA ATUAL');
-  b4.appendChild(finRow('Lista completa', brl(somar(custoSemana))));
+  b4.appendChild(finRow(periodoCompra === 'mes' ? 'Lista do mês' : 'Lista da quinzena', brl(somar(i => meta(i) * i.price))));
   b4.appendChild(finRow('Já disponível em casa', brl(somar(i => i.haveQty * i.price))));
   b4.appendChild(finRow('Falta comprar', brl(somar(custoFalta)), true));
   b4.appendChild(finRow('Já no carrinho', brl(somar(custoFalta, i => i.inCart))));
@@ -3217,6 +3235,8 @@ function render(){
     }
   }
 
+  if(currentTab === 'carrinho') memoNoteEl.prepend(seletorPeriodo());
+
   if(cancelarArrasteCategoria) cancelarArrasteCategoria();
   catsEl.innerHTML = '';
   let total = 0, checked = 0;
@@ -3340,7 +3360,7 @@ function render(){
           nameEl.textContent = item.name;
           const targetEl = document.createElement('span');
           targetEl.className = 'target-text';
-          targetEl.textContent = `meta: ${fmtQty(item.weekQty)}${item.unit}`;
+          targetEl.textContent = `meta ${periodoCompra === 'mes' ? 'do mês' : 'da quinzena'}: ${meta(item)}${item.unit}`;
           top.appendChild(nameEl); top.appendChild(targetEl);
         } else {
           li.dataset.id = item.id;
