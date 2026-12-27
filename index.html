@@ -2218,12 +2218,33 @@ async function lerNota(p){
     /* os vínculos precisam estar carregados antes de mostrar a nota — senão tudo apareceria "sem vínculo" */
     if(vinculosBase === null){ await carregarNotas(); }
     if(vinculosBase === null) throw new Error('Não foi possível carregar os seus vínculos. Verifique a conexão e tente de novo.');
-    notaPendente = p;
+    notaPendente = p;          // se o leitor falhar, fica o caminho manual (copiar e colar)
+    notaMsg = { txt: 'Lendo a nota na SEFAZ...', erro: false };
+    render();
+    const pagina = await buscarNota(p);
+    if(notaPendente !== p) return;     // cancelada ou já colada à mão enquanto carregava
+    const n = lerConteudoNota(pagina);
+    notaAtual = n; notaPendente = null;
+    formsNota = {}; soSemVinculo = false;
+    autoVinculos = calcularAutoVinculos(notaAtual);
     notaMsg = { txt: '', erro: false };
   }catch(e){
     notaMsg = { txt: (e && e.message) || 'Erro ao ler a nota.', erro: true };
   }
   render();
+}
+
+/* leitor automático (leitor/worker.js, na Cloudflare): busca a página da SEFAZ e devolve ao app */
+const LEITOR_AUTO = 'https://leitor-nota.lucasgoncalves994.workers.dev/?p=';
+async function buscarNota(p){
+  let r;
+  try{ r = await comTimeout(fetch(LEITOR_AUTO + encodeURIComponent(p)), 25000); }
+  catch(e){ throw new Error('A leitura automática não respondeu. Use os passos abaixo.'); }
+  const t = await r.text();
+  if(r.ok) return t;
+  let m = '';
+  try{ m = JSON.parse(t).erro || ''; }catch(e){}
+  throw new Error((m || 'A leitura automática falhou.') + ' Se precisar, use os passos abaixo.');
 }
 
 /* abre uma nota JÁ GUARDADA para editar os vínculos (e, ao confirmar, aplicar preço/estoque só do que é novo) */
