@@ -710,6 +710,13 @@ function uid(){ return Math.random().toString(36).slice(2,10); }
 function fmtQty(n){ return Math.round(n*100)/100; }
 function stepFor(unit){ if(unit==='kg'||unit==='L') return 0.5; if(unit==='g'||unit==='ml') return 50; return 1; }
 function monthQty(item){ return fmtQty(item.weekQty * WEEKS_PER_MONTH); }
+/* na tela o consumo é sempre MENSAL; por dentro continua guardado por semana (mês = 4 semanas),
+   para o carrinho e os backups antigos continuarem valendo */
+function campoMensal(item){
+  return { name: item.name, unit: item.unit,
+    get mes(){ return monthQty(item); },
+    set mes(v){ item.weekQty = v / WEEKS_PER_MONTH; } };
+}
 function brl(v){ return v.toLocaleString('pt-BR', { style:'currency', currency:'BRL' }); }
 
 function makeItems(pairs){
@@ -1741,7 +1748,6 @@ function blocoExcesso(){
 
 function renderFinanceiro(){
   const custoMensal = somar(custoMes);
-  const custoSemanal = somar(custoSemana);
   const semPreco = somar(()=>1, i => i.weekQty > 0 && i.price === 0);
 
   if(custoMensal === 0){
@@ -1754,7 +1760,6 @@ function renderFinanceiro(){
 
   // Panorama
   const b1 = finBlock('PANORAMA DO CONSUMO');
-  b1.appendChild(finRow('Custo semanal', brl(custoSemanal)));
   b1.appendChild(finRow('Custo mensal', brl(custoMensal), true));
   b1.appendChild(finRow('Projeção anual (12 meses)', brl(custoMensal * 12)));
   b1.appendChild(finRow('Custo médio por dia', brl(custoMensal / 30)));
@@ -2586,7 +2591,7 @@ async function criarItemEVincular(l, d){
   const fator = parseFloat(String(d.fator).replace(',', '.'));
   const consumo = String(d.consumo).trim() === '' ? 0 : parseFloat(String(d.consumo).replace(',', '.'));
   if(!nome || !cat || !UNITS.includes(d.unit) || !(fator > 0) || !(consumo >= 0) || nomeJaExiste(nome)) return;
-  const item = { id: uid(), name: nome, unit: d.unit, haveQty: 0, weekQty: consumo, price: 0, inCart: false, custom: true };
+  const item = { id: uid(), name: nome, unit: d.unit, haveQty: 0, weekQty: consumo / WEEKS_PER_MONTH, price: 0, inCart: false, custom: true };
   /* o item precisa estar salvo ANTES de o vínculo apontar para ele — e é acrescentado à lista MAIS RECENTE
      do banco (não regrava a cópia da tela, que poderia desfazer algo alterado por fora) */
   const criou = await alterarListaRemota(lista => {
@@ -2647,12 +2652,12 @@ function formularioCriar(l, rasc){
 
   const cons = el('input', 'user-input');
   cons.type = 'text'; cons.inputMode = 'decimal'; cons.placeholder = '0'; cons.value = d.consumo; cons.style.cssText = 'flex:0 0 90px; min-width:70px';
-  cons.setAttribute('aria-label', 'Consumo por semana (opcional)');
+  cons.setAttribute('aria-label', 'Consumo por mês (opcional)');
   cons.onchange = () => { d.consumo = cons.value; render(); };
   const linhaCons = el('div', 'nota-row');
   linhaCons.appendChild(cons);
-  linhaCons.appendChild(el('span', 'nota-sub', d.unit + ' por semana (opcional — pode deixar vazio)'));
-  campo('Consumo semanal', linhaCons);
+  linhaCons.appendChild(el('span', 'nota-sub', d.unit + ' por mês (opcional — pode deixar vazio)'));
+  campo('Consumo mensal', linhaCons);
 
   const consumo = String(d.consumo).trim() === '' ? 0 : parseFloat(String(d.consumo).replace(',', '.'));
   const consumoOk = isFinite(consumo) && consumo >= 0;
@@ -2660,7 +2665,7 @@ function formularioCriar(l, rasc){
   const duplicado = !nomeVazio && nomeJaExiste(d.nome);
   if(nomeVazio) caixa.appendChild(el('div', 'nota-sub', 'Informe o nome do item.'));
   if(duplicado) caixa.appendChild(el('div', 'nota-sub', 'Já existe um item com esse nome. Cancele e escolha-o na lista para vincular.'));
-  if(!consumoOk) caixa.appendChild(el('div', 'nota-sub', 'O consumo semanal precisa ser um número (ou ficar vazio).'));
+  if(!consumoOk) caixa.appendChild(el('div', 'nota-sub', 'O consumo mensal precisa ser um número (ou ficar vazio).'));
 
   const botoes = el('div', 'nota-row');
   const ok = el('button', 'user-act', 'CRIAR E VINCULAR');
@@ -3297,7 +3302,7 @@ function render(){
       catBtn.setAttribute('aria-label', 'Preencher todos os itens de ' + cat.label);
       catBtn.onclick = () => {
         getVisibleItems(cat).forEach(i => {
-          if(currentTab === 'semana'){ if(i.weekQty === 0) i.weekQty = 1; }
+          if(currentTab === 'semana'){ if(i.weekQty === 0) i.weekQty = 1 / WEEKS_PER_MONTH; }
           else i.inCart = true;
         });
         saveState(); render();
@@ -3346,8 +3351,7 @@ function render(){
 
         const controls = document.createElement('div');
         controls.className = 'item-controls';
-        const labelTxt = currentTab === 'tenho' ? 'Quantidade que já tem' : 'Consumo semanal';
-        controls.appendChild(buildStepper(item, field, labelTxt));
+        controls.appendChild(currentTab === 'tenho' ? buildStepper(item, field, 'Quantidade que já tem') : buildStepper(campoMensal(item), 'mes', 'Consumo mensal'));
 
         if(currentTab === 'semana'){
           const unitBtn = document.createElement('button');
@@ -3358,7 +3362,7 @@ function render(){
           controls.appendChild(unitBtn);
           const per = document.createElement('span');
           per.className = 'unit-static';
-          per.textContent = `/ semana · mês: ${monthQty(item)}${item.unit}`;
+          per.textContent = '/ mês';
           controls.appendChild(per);
         } else {
           const unitStatic = document.createElement('span');
@@ -3442,7 +3446,7 @@ function render(){
       function addItem(){
         const val = input.value.trim();
         if(!val) return;
-        cat.items.push({ id: uid(), name: val, unit:'un', haveQty:0, weekQty:1, price:0, inCart:false, custom:true });
+        cat.items.push({ id: uid(), name: val, unit:'un', haveQty:0, weekQty: 1 / WEEKS_PER_MONTH, price:0, inCart:false, custom:true });
         input.value = ''; saveState(); render();
       }
       addBtn.onclick = addItem;
@@ -3513,7 +3517,7 @@ function render(){
 document.getElementById('selectAllBtn').onclick = () => {
   state.forEach(cat => {
     getVisibleItems(cat).forEach(i => {
-      if(currentTab === 'semana'){ if(i.weekQty === 0) i.weekQty = 1; }
+      if(currentTab === 'semana'){ if(i.weekQty === 0) i.weekQty = 1 / WEEKS_PER_MONTH; }
       else i.inCart = true;
     });
   });
