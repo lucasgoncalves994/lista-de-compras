@@ -1598,22 +1598,17 @@ function finBlock(title){
 let finTop50 = false;
 try{ finTop50 = localStorage.getItem('finTop50') === '1'; }catch(e){}
 
-/* ---- comprado (notas) x consumo estimado, por semana ou por mês ---- */
-let excModo = 'mes', excPeriodo = null;
-function chavePeriodo(iso, modo){
+/* ---- comprado (notas) x consumo estimado, por mês ---- */
+let excPeriodo = null;
+function chavePeriodo(iso){
   const d = new Date(iso);
-  if(isNaN(d)) return '';
-  if(modo === 'semana') d.setDate(d.getDate() - (d.getDay() + 6) % 7);     // segunda-feira da semana
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  return d.getFullYear() + '-' + mm + (modo === 'semana' ? '-' + String(d.getDate()).padStart(2, '0') : '');
+  return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 }
-function nomePeriodo(k, modo){
-  const [a, m, d] = k.split('-').map(Number);
-  if(modo === 'mes') return new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-  const curta = x => x.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-  return 'semana de ' + curta(new Date(a, m - 1, d)) + ' a ' + curta(new Date(a, m - 1, d + 6));
+function nomePeriodo(k){
+  const [a, m] = k.split('-').map(Number);
+  return new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 }
-function calcularExcesso(notas, modo){
+function calcularExcesso(notas){
   const comprado = new Map();
   let fora = 0;
   notas.forEach(n => n.itens.forEach(l => {
@@ -1627,7 +1622,7 @@ function calcularExcesso(notas, modo){
   }));
   const acima = [], semEstimativa = [];
   comprado.forEach(c => {
-    const est = modo === 'mes' ? monthQty(c.item) : c.item.weekQty;
+    const est = monthQty(c.item);
     if(!(est > 0)){ semEstimativa.push(c); return; }
     const sobra = c.qtd - est;
     if(sobra > 0.005) acima.push(Object.assign({ est, sobra, custo: sobra * c.valor / c.qtd }, c));
@@ -1646,13 +1641,13 @@ function blocoGrafico(){
     return b;
   }
   const porMes = new Map();
-  notasHist.forEach(n => { const k = chavePeriodo(n.emitidaEm, 'mes'); if(k) porMes.set(k, (porMes.get(k) || []).concat(n)); });
+  notasHist.forEach(n => { const k = chavePeriodo(n.emitidaEm); if(k) porMes.set(k, (porMes.get(k) || []).concat(n)); });
   const meses = [...porMes.keys()].sort().slice(-6);
   if(!meses.length){ b.appendChild(el('div', 'memo-note', 'Leia uma nota fiscal para ver o gráfico.')); return b; }
   const est = somar(custoMes);
   const dados = meses.map(k => {
     const [a, m] = k.split('-').map(Number);
-    return { nome: nomePeriodo(k, 'mes'), curto: new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '/' + String(a).slice(2),
+    return { nome: nomePeriodo(k), curto: new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '') + '/' + String(a).slice(2),
       real: porMes.get(k).reduce((t, n) => t + (n.total || 0), 0), notas: porMes.get(k).length };
   });
 
@@ -1715,27 +1710,17 @@ function blocoExcesso(){
     return b;
   }
   if(!notasHist.length){ b.appendChild(el('div', 'memo-note', 'Leia uma nota fiscal para comparar.')); return b; }
-  const barra = el('div', 'nota-row');
-  [['semana', 'POR SEMANA'], ['mes', 'POR MÊS']].forEach(([m, txt]) => {
-    const bt = el('button', 'user-act', (excModo === m ? '● ' : '') + txt);
-    bt.type = 'button';
-    bt.setAttribute('aria-pressed', excModo === m);
-    bt.onclick = () => { excModo = m; excPeriodo = null; render(); };
-    barra.appendChild(bt);
-  });
-  b.appendChild(barra);
-  const periodos = [...new Set(notasHist.map(n => chavePeriodo(n.emitidaEm, excModo)).filter(Boolean))].sort().reverse();
+  const periodos = [...new Set(notasHist.map(n => chavePeriodo(n.emitidaEm)).filter(Boolean))].sort().reverse();
   if(!periodos.includes(excPeriodo)) excPeriodo = periodos[0];
   const sel = el('select', 'user-input');
   sel.setAttribute('aria-label', 'Período');
   sel.style.cssText = 'width:100%; margin:8px 0';
-  periodos.forEach(k => { const o = el('option', '', nomePeriodo(k, excModo)); o.value = k; o.selected = k === excPeriodo; sel.appendChild(o); });
+  periodos.forEach(k => { const o = el('option', '', nomePeriodo(k)); o.value = k; o.selected = k === excPeriodo; sel.appendChild(o); });
   sel.onchange = () => { excPeriodo = sel.value; render(); };
   b.appendChild(sel);
 
-  const notas = notasHist.filter(n => chavePeriodo(n.emitidaEm, excModo) === excPeriodo);
-  const r = calcularExcesso(notas, excModo);
-  const por = excModo === 'mes' ? 'mês' : 'semana';
+  const notas = notasHist.filter(n => chavePeriodo(n.emitidaEm) === excPeriodo);
+  const r = calcularExcesso(notas);
   b.appendChild(finRow('Comprado além do consumo', brl(r.acima.reduce((t, x) => t + x.custo, 0)), true));
   const linha = (nome, detalhe, valor) => {
     const row = finRow('', brl(valor));
@@ -1747,7 +1732,7 @@ function blocoExcesso(){
     b.appendChild(row);
   };
   const q = (n, u) => fmtQ3(n).toLocaleString('pt-BR') + ' ' + u;
-  r.acima.forEach(x => linha(x.item.name, 'comprou ' + q(x.qtd, x.item.unit) + ' · consumo/' + por + ' ' + q(x.est, x.item.unit) + ' · a mais ' + q(x.sobra, x.item.unit), x.custo));
+  r.acima.forEach(x => linha(x.item.name, 'comprou ' + q(x.qtd, x.item.unit) + ' · consumo/mês ' + q(x.est, x.item.unit) + ' · a mais ' + q(x.sobra, x.item.unit), x.custo));
   if(!r.acima.length) b.appendChild(el('div', 'memo-note', 'Nenhum item comprado acima do consumo neste período.'));
   if(r.semEstimativa.length){
     b.appendChild(el('div', 'memo-note', 'Comprados sem consumo estimado (não entram no total acima):'));
