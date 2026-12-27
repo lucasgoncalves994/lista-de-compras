@@ -105,9 +105,7 @@
   }
 
   .memo-note{
-    font-size: 12.5px; color: var(--ink-soft); background: var(--green-soft);
-    border-left: 4px solid var(--green); border-radius: 0 5px 5px 0;
-    padding: 11px 12px; margin-bottom: 18px; line-height: 1.5;
+    font-size: 12px; color: var(--muted); margin: 8px 0 12px; line-height: 1.5;
   }
 
   /* só opacidade (sem transform) de propósito: deslocar o conteúdo pro lado alargaria a página no celular */
@@ -1698,7 +1696,6 @@ function blocoGrafico(){
   mostrar(dados[dados.length - 1]);
   b.appendChild(detalhe);
   dados.forEach(d => b.appendChild(finRow(d.curto, `<span style="font-weight:400">est. ${brl(est)} · </span>${brl(d.real)}`)));
-  b.appendChild(el('div', 'memo-note', 'Estimado: consumo e preços atuais, igual em todos os meses. Comprado: total das notas lidas no mês; mês com nota faltando aparece menor.'));
   return b;
 }
 
@@ -1735,12 +1732,10 @@ function blocoExcesso(){
   r.acima.forEach(x => linha(x.item.name, 'comprou ' + q(x.qtd, x.item.unit) + ' · consumo/mês ' + q(x.est, x.item.unit) + ' · a mais ' + q(x.sobra, x.item.unit), x.custo));
   if(!r.acima.length) b.appendChild(el('div', 'memo-note', 'Nenhum item comprado acima do consumo neste período.'));
   if(r.semEstimativa.length){
-    b.appendChild(el('div', 'memo-note', 'Comprados sem consumo estimado (não entram no total acima):'));
+    b.appendChild(el('div', 'memo-note', 'Sem consumo estimado'));
     r.semEstimativa.forEach(x => linha(x.item.name, 'comprou ' + q(x.qtd, x.item.unit), x.valor));
   }
-  b.appendChild(el('div', 'memo-note', notas.length + (notas.length === 1 ? ' nota' : ' notas') + ' no período.'
-    + (r.fora > 0 ? ' Fora da conta: ' + brl(r.fora) + ' em itens ignorados ou sem vínculo.' : '')
-    + ' Uma compra feita para durar mais também aparece como excesso.'));
+  if(r.fora > 0) b.appendChild(el('div', 'memo-note', 'Fora da conta (ignorados ou sem vínculo): ' + brl(r.fora)));
   return b;
 }
 
@@ -3181,17 +3176,7 @@ function render(){
   updateEquation();
 
   memoNoteEl.innerHTML = '';
-  if(currentTab === 'semana'){
-    memoNoteEl.innerHTML = `<div class="memo-note">Para cada item, registre o <b>consumo por semana</b> e o <b>preço por unidade</b> (R$ por kg, un, L...). O consumo do mês é o semanal &times; ${WEEKS_PER_MONTH} e o custo mensal é calculado sozinho. Os preços também são atualizados pelas notas fiscais.</div>`;
-  } else if(currentTab === 'tenho'){
-    memoNoteEl.innerHTML = '<div class="memo-note"><b>Rotina da semana:</b>'
-      + '<ol style="margin:8px 0 0; padding-left:20px">'
-      + '<li>Toque em <b>LIMPAR ESTOQUE</b> (no fim desta tela).</li>'
-      + '<li><b>Conte o que tem em casa agora</b> e preencha cada item aqui.</li>'
-      + '<li>Só então vá ao mercado: o 🛒 mostra <b>consumo − estoque</b>, ou seja, só o que falta de verdade.</li>'
-      + '<li>Na volta, leia a nota fiscal: ela <b>soma o que foi comprado</b> ao estoque.</li>'
-      + '</ol>'
-      + '<div style="margin-top:8px">Limpar sem preencher deixa o estoque zerado e o carrinho errado.</div></div>';
+  if(currentTab === 'tenho'){
     const ant = lerEstoqueAnterior();
     if(ant && Date.now() - new Date(ant.quando).getTime() < 48 * 3600 * 1000){
       const bloco = document.createElement('div');
@@ -3225,12 +3210,6 @@ function render(){
       }
       memoNoteEl.appendChild(bloco);
     }
-  } else if(currentTab === 'notas'){
-    memoNoteEl.innerHTML = '<div class="memo-note">Leia a nota fiscal do mercado para atualizar os <b>preços</b> dos seus itens e somar o que foi comprado ao <b>estoque de casa</b> (🏠). O consumo registrado continua fixo. Cada nota lida fica guardada no histórico, e uma mesma nota nunca soma duas vezes no estoque.</div>';
-  } else if(currentTab === 'financeiro'){
-    memoNoteEl.innerHTML = '<div class="memo-note">Análise baseada no consumo e nos preços da aba "Consumo e preço". Atualize os preços conforme o mercado para manter o orçamento fiel.</div>';
-  } else if(currentTab === 'usuarios'){
-    memoNoteEl.innerHTML = '<div class="memo-note">Quem tem usuário e senha entra na lista de qualquer aparelho. As senhas são guardadas cifradas, nunca em texto aberto. Esta tela impede o acesso casual de quem receba o link — não é uma proteção contra invasão.</div>';
   }
 
   if(cancelarArrasteCategoria) cancelarArrasteCategoria();
