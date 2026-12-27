@@ -1598,6 +1598,96 @@ function finBlock(title){
 let finTop50 = false;
 try{ finTop50 = localStorage.getItem('finTop50') === '1'; }catch(e){}
 
+/* ---- comprado (notas) x consumo estimado, por semana ou por mês ---- */
+let excModo = 'mes', excPeriodo = null;
+function chavePeriodo(iso, modo){
+  const d = new Date(iso);
+  if(isNaN(d)) return '';
+  if(modo === 'semana') d.setDate(d.getDate() - (d.getDay() + 6) % 7);     // segunda-feira da semana
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  return d.getFullYear() + '-' + mm + (modo === 'semana' ? '-' + String(d.getDate()).padStart(2, '0') : '');
+}
+function nomePeriodo(k, modo){
+  const [a, m, d] = k.split('-').map(Number);
+  if(modo === 'mes') return new Date(a, m - 1, 1).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const curta = x => x.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  return 'semana de ' + curta(new Date(a, m - 1, d)) + ' a ' + curta(new Date(a, m - 1, d + 6));
+}
+function calcularExcesso(notas, modo){
+  const comprado = new Map();
+  let fora = 0;
+  notas.forEach(n => n.itens.forEach(l => {
+    const valor = l.qtd * l.pago;
+    const v = resolverVinculo(l);
+    const a = v && !v.ignorar ? achar(v.itemId) : null;
+    if(!a){ fora += valor; return; }
+    const c = comprado.get(a.item.id) || { item: a.item, qtd: 0, valor: 0 };
+    c.qtd += l.qtd * v.fator; c.valor += valor;
+    comprado.set(a.item.id, c);
+  }));
+  const acima = [], semEstimativa = [];
+  comprado.forEach(c => {
+    const est = modo === 'mes' ? monthQty(c.item) : c.item.weekQty;
+    if(!(est > 0)){ semEstimativa.push(c); return; }
+    const sobra = c.qtd - est;
+    if(sobra > 0.005) acima.push(Object.assign({ est, sobra, custo: sobra * c.valor / c.qtd }, c));
+  });
+  acima.sort((a, b) => b.custo - a.custo);
+  semEstimativa.sort((a, b) => b.valor - a.valor);
+  return { acima, semEstimativa, fora };
+}
+function blocoExcesso(){
+  const b = finBlock('COMPRADO × CONSUMO');
+  if(notasHist === null || vinculos === null){
+    if(!notasCarregando && !notasFalhou) carregarNotas();
+    b.appendChild(el('div', 'memo-note', notasFalhou ? 'Não foi possível carregar as notas.' : 'Carregando as notas...'));
+    return b;
+  }
+  if(!notasHist.length){ b.appendChild(el('div', 'memo-note', 'Leia uma nota fiscal para comparar.')); return b; }
+  const barra = el('div', 'nota-row');
+  [['semana', 'POR SEMANA'], ['mes', 'POR MÊS']].forEach(([m, txt]) => {
+    const bt = el('button', 'user-act', (excModo === m ? '● ' : '') + txt);
+    bt.type = 'button';
+    bt.setAttribute('aria-pressed', excModo === m);
+    bt.onclick = () => { excModo = m; excPeriodo = null; render(); };
+    barra.appendChild(bt);
+  });
+  b.appendChild(barra);
+  const periodos = [...new Set(notasHist.map(n => chavePeriodo(n.emitidaEm, excModo)).filter(Boolean))].sort().reverse();
+  if(!periodos.includes(excPeriodo)) excPeriodo = periodos[0];
+  const sel = el('select', 'user-input');
+  sel.setAttribute('aria-label', 'Período');
+  sel.style.cssText = 'width:100%; margin:8px 0';
+  periodos.forEach(k => { const o = el('option', '', nomePeriodo(k, excModo)); o.value = k; o.selected = k === excPeriodo; sel.appendChild(o); });
+  sel.onchange = () => { excPeriodo = sel.value; render(); };
+  b.appendChild(sel);
+
+  const notas = notasHist.filter(n => chavePeriodo(n.emitidaEm, excModo) === excPeriodo);
+  const r = calcularExcesso(notas, excModo);
+  const por = excModo === 'mes' ? 'mês' : 'semana';
+  b.appendChild(finRow('Comprado além do consumo', brl(r.acima.reduce((t, x) => t + x.custo, 0)), true));
+  const linha = (nome, detalhe, valor) => {
+    const row = finRow('', brl(valor));
+    const rot = row.querySelector('.fin-label');
+    rot.textContent = nome;
+    const d = el('div', '', detalhe);
+    d.style.cssText = 'color:var(--muted); font-size:11.5px';
+    rot.appendChild(d);
+    b.appendChild(row);
+  };
+  const q = (n, u) => fmtQ3(n).toLocaleString('pt-BR') + ' ' + u;
+  r.acima.forEach(x => linha(x.item.name, 'comprou ' + q(x.qtd, x.item.unit) + ' · consumo/' + por + ' ' + q(x.est, x.item.unit) + ' · a mais ' + q(x.sobra, x.item.unit), x.custo));
+  if(!r.acima.length) b.appendChild(el('div', 'memo-note', 'Nenhum item comprado acima do consumo neste período.'));
+  if(r.semEstimativa.length){
+    b.appendChild(el('div', 'memo-note', 'Comprados sem consumo estimado (não entram no total acima):'));
+    r.semEstimativa.forEach(x => linha(x.item.name, 'comprou ' + q(x.qtd, x.item.unit), x.valor));
+  }
+  b.appendChild(el('div', 'memo-note', notas.length + (notas.length === 1 ? ' nota' : ' notas') + ' no período.'
+    + (r.fora > 0 ? ' Fora da conta: ' + brl(r.fora) + ' em itens ignorados ou sem vínculo.' : '')
+    + ' Uma compra feita para durar mais também aparece como excesso.'));
+  return b;
+}
+
 function renderFinanceiro(){
   const custoMensal = somar(custoMes);
   const custoSemanal = somar(custoSemana);
@@ -1618,6 +1708,7 @@ function renderFinanceiro(){
   b1.appendChild(finRow('Projeção anual (12 meses)', brl(custoMensal * 12)));
   b1.appendChild(finRow('Custo médio por dia', brl(custoMensal / 30)));
   catsEl.appendChild(b1);
+  catsEl.appendChild(blocoExcesso());
 
   // Composição por categoria
   const b2 = finBlock('COMPOSIÇÃO POR CATEGORIA');
