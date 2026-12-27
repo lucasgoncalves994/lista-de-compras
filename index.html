@@ -1,0 +1,3566 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Lista de Compras</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#E7E4D8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Compras">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Special+Elite&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{ color-scheme: light; }
+
+  :root{
+    --page-bg: #E7E4D8;
+    --paper: #FDFCF8;
+    --paper-shadow: #00000029;
+    --ink: #21201C;
+    --ink-soft: #58554C;
+    --muted: #8A8578;
+    --green: #3F6B4A;
+    --green-soft: #E4EBE2;
+    --stamp: #A83E27;
+    --line: #D8D4C4;
+  }
+
+  *{ box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body{
+    margin:0; min-height:100vh; background: var(--page-bg);
+    background-image:
+      radial-gradient(circle at 20% 15%, #00000008 0, transparent 40%),
+      radial-gradient(circle at 80% 85%, #00000008 0, transparent 40%);
+    font-family:'JetBrains Mono', monospace; color: var(--ink);
+    display:flex; justify-content:center; padding: 24px 10px 60px;
+  }
+
+  /* Sem rotate() aqui de propósito: uma inclinação, mesmo de 0,3°, numa folha
+     bem alta (muitos itens) desloca o topo e o rodapé vários pixels pro lado e
+     alarga a página — no celular tudo parecia empurrado pra esquerda. */
+  .receipt{ width:100%; max-width: 460px; }
+
+  .tear{
+    height:14px; background: var(--paper);
+    -webkit-mask-image: linear-gradient(135deg, transparent 7px, #000 0), linear-gradient(-135deg, transparent 7px, #000 0);
+    mask-image: linear-gradient(135deg, transparent 7px, #000 0), linear-gradient(-135deg, transparent 7px, #000 0);
+    -webkit-mask-size: 14px 14px; mask-size: 14px 14px;
+    -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x;
+  }
+  .tear.top{ -webkit-mask-position: top left; mask-position: top left; }
+  .tear.bottom{ -webkit-mask-position: bottom left; mask-position: bottom left; }
+
+  .paper{ background: var(--paper); box-shadow: 0 18px 34px -14px var(--paper-shadow), 0 2px 0 #00000010; padding: 28px 18px 24px; }
+
+  header{ text-align:center; margin-bottom:10px; }
+  header h1{ font-family:'Special Elite', monospace; font-size: 26px; letter-spacing: 2px; margin: 0 0 5px; }
+  header .sub{ font-size: 12px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; }
+  header .date{ margin-top: 10px; font-size: 12.5px; color: var(--ink-soft); display:flex; justify-content:space-between; }
+
+  .equation{
+    text-align:center; font-size: 13px; letter-spacing: 0.4px; color: var(--ink-soft);
+    background: var(--green-soft); border-radius: 6px; padding: 10px 8px; margin: 14px 0 4px;
+  }
+  .equation b{ color: var(--ink); }
+  .equation .eq-result{ color: var(--green); font-weight:700; }
+
+  .tabs{
+    display:flex; margin-top: 16px; border-bottom: 1px solid var(--line);
+    overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none;
+  }
+  .tabs::-webkit-scrollbar{ display:none; }
+  .tab-btn{
+    flex: 1 0 auto; min-width: 88px; background:none; border:none;
+    border-right: 1px dashed var(--line); border-bottom: 3px solid transparent;
+    padding: 13px 8px 12px; font-family:'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.3px;
+    font-weight: 700; color: var(--ink-soft); cursor: pointer; line-height: 1.3; white-space:nowrap;
+  }
+  .tab-btn:last-child{ border-right:none; }
+  .tab-btn.active{ color: var(--green); border-bottom-color: var(--green); }
+  .tab-btn:focus-visible{ outline: 2px solid var(--green); outline-offset: -2px; }
+  .tab-btn.icon-only{ font-size: 22px; padding-top: 15px; padding-bottom: 14px; }
+  .tab-btn.tab-off{ opacity: 0.35; }
+  .rede-aviso{
+    display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;
+    margin: 12px 0 0; padding: 10px 12px; border-left: 4px solid var(--stamp); border-radius: 0 6px 6px 0;
+    background:#F6EDE9; font-size: 12.5px; line-height: 1.45; color: var(--ink);
+  }
+  .rede-aviso[hidden]{ display:none; }
+  .rede-aviso span{ flex:1 1 180px; overflow-wrap:anywhere; font-weight:700; }
+
+  .barcode{
+    height: 32px; margin: 18px 0 18px;
+    background-image: repeating-linear-gradient(
+      90deg, var(--ink) 0px, var(--ink) 2px, transparent 2px, transparent 3px,
+      var(--ink) 3px, var(--ink) 4px, transparent 4px, transparent 7px,
+      var(--ink) 7px, var(--ink) 9px, transparent 9px, transparent 11px
+    );
+    background-repeat: repeat-x; opacity: 0.85;
+  }
+
+  .memo-note{
+    font-size: 12.5px; color: var(--ink-soft); background: var(--green-soft);
+    border-left: 4px solid var(--green); border-radius: 0 5px 5px 0;
+    padding: 11px 12px; margin-bottom: 18px; line-height: 1.5;
+  }
+
+  /* só opacidade (sem transform) de propósito: deslocar o conteúdo pro lado alargaria a página no celular */
+  @keyframes troca-aba{ from{ opacity: 0.25; } to{ opacity: 1; } }
+  #categories.troca{ animation: troca-aba .2s ease-out; }
+  .category{ margin-bottom: 22px; }
+  .category.dragging{ background: var(--green-soft); border-radius: 10px; box-shadow: 0 8px 18px -6px #00000033; }
+  .category-label{
+    font-size: 14px; letter-spacing: 1.6px; font-weight: 700; color: var(--green); text-transform: uppercase;
+    display:flex; align-items:center; gap:8px; margin-bottom: 10px;
+  }
+  .category-label .code{ color: var(--muted); font-weight: 400; }
+  .category-label .divider{ flex:1; border-bottom: 1px dashed var(--line); }
+  .category-label .cat-name{ min-width: 0; overflow-wrap: anywhere; }
+  .cat-select-btn{
+    background:none; border:none; color: var(--green); font-family:'JetBrains Mono', monospace;
+    font-size: 12px; letter-spacing: 0.2px; font-weight: 700; cursor:pointer; padding: 5px 3px; white-space:nowrap;
+  }
+  .cat-select-btn:hover, .cat-select-btn:focus-visible{ text-decoration: underline; outline:none; }
+  .cat-toggle{
+    flex:0 0 auto; width:26px; height:26px; display:flex; align-items:center; justify-content:center;
+    background:none; border:none; color: var(--green); font-size: 13px; cursor:pointer; padding:0;
+  }
+  .cat-toggle:focus-visible{ outline: 2px solid var(--green); border-radius:4px; }
+  .cat-collapsed-count{ font-size:12px; color: var(--muted); font-weight:400; text-transform:none; white-space:nowrap; }
+  .category-label .cat-name-input{
+    flex: 6 1 60px; min-width: 60px; font-size: 14px; letter-spacing: 1.6px; font-weight:700;
+    color: var(--green); text-transform: uppercase; border-bottom-color: transparent;
+  }
+  .category-label .cat-name-input:hover{ border-bottom-color: var(--line); }
+  .category-label .cat-name-input:focus{ border-bottom-color: var(--green); }
+
+  ul.items{ list-style:none; margin:0; padding:0; }
+
+  .item-card{
+    display:flex; flex-direction:column; gap:10px; padding: 14px 12px;
+    border: 1.6px solid var(--line); border-radius: 10px; margin-bottom: 10px; background: var(--paper);
+  }
+  .item-card:last-child{ margin-bottom:0; }
+  .item-top{ display:flex; align-items:center; gap:8px; }
+  .item-top .item-name{ flex:1; font-size: 16.5px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item-top .target-text{ font-size: 13.5px; color: var(--muted); white-space:nowrap; }
+  .item-controls{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+
+  .stepper{ display:flex; align-items:center; gap:8px; }
+  .step-btn{
+    width:38px; height:38px; border-radius:8px; border:1.6px solid var(--line); background:var(--paper);
+    font-size: 20px; color: var(--ink); display:flex; align-items:center; justify-content:center; cursor:pointer; line-height:1;
+  }
+  .step-btn:active{ background: var(--green-soft); border-color: var(--green); }
+  .step-btn:focus-visible{ outline: 2px solid var(--green); }
+
+  .qty-input{
+    width:58px; height:38px; text-align:center; font-size: 16px; border:1.6px solid var(--line);
+    border-radius:8px; background:transparent; font-family:'JetBrains Mono', monospace; color: var(--ink);
+  }
+  .qty-input:focus{ outline:none; border-color: var(--green); }
+
+  .unit-btn{
+    height:38px; padding: 0 14px; border-radius:8px; border:1.6px solid var(--green); color: var(--green);
+    background: var(--paper); font-family:'JetBrains Mono', monospace; font-size: 14.5px; font-weight:700; cursor:pointer;
+  }
+  .unit-btn:focus-visible{ outline: 2px solid var(--green); }
+  .unit-static{ font-size: 14px; color: var(--muted); padding: 0 2px; }
+
+  .del{ flex:0 0 auto; background:none; border:none; color: var(--line); font-size: 22px; cursor:pointer; padding: 2px 6px; line-height:1; }
+  .del.armed{ color: var(--stamp); font-size: 12px; font-weight:700; letter-spacing:0.5px; padding: 2px 4px; }
+  .name-input{
+    flex:1; min-width:0; border:none; border-bottom: 1.5px dashed transparent; background: transparent;
+    font-family:'JetBrains Mono', monospace; font-size: 16.5px; color: var(--ink); padding: 3px 0;
+  }
+  .grip{
+    flex:0 0 auto; width: 30px; height: 34px; display:flex; align-items:center; justify-content:center;
+    background:none; border:none; color: var(--line); font-size: 17px; line-height:1; cursor: grab;
+    touch-action: none; user-select:none; padding: 0;
+  }
+  .grip:active{ cursor: grabbing; color: var(--green); }
+  .grip:focus-visible{ outline: 2px solid var(--green); border-radius:4px; }
+  .item-card.dragging{
+    background: var(--green-soft); border-color: var(--green); box-shadow: 0 8px 18px -6px #00000033;
+  }
+  body.arrastando{ user-select:none; }
+  .name-input:hover{ border-bottom-color: var(--line); }
+  .name-input:focus{ outline:none; border-bottom-color: var(--green); }
+  .del:hover, .del:focus-visible{ color: var(--stamp); outline:none; }
+
+  .item-card.zero .item-name{ color: var(--muted); }
+  .item-card.covered .item-name{ color: var(--muted); text-decoration: line-through; text-decoration-color: var(--muted); }
+
+  .item{ display:flex; align-items:center; gap:12px; padding: 12px 0; border-bottom: 1px dotted var(--line); }
+  .item:last-child{ border-bottom:none; }
+  .check{
+    flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--ink-soft);
+    position: relative; cursor: pointer; background: transparent; display:flex; align-items:center; justify-content:center;
+  }
+  .check:focus-visible{ outline: 2px solid var(--green); outline-offset: 2px; }
+  .check .stamp-mark{
+    opacity:0; transform: scale(0.4) rotate(-18deg); color: var(--stamp); font-size: 19px; font-weight: 700;
+    transition: transform .18s ease, opacity .18s ease;
+  }
+  .item.checked .check{ border-color: var(--stamp); }
+  .item.checked .check .stamp-mark{ opacity:1; transform: scale(1) rotate(-14deg); }
+  .item-name{ flex:1; font-size: 16.5px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item.checked .item-name{ color: var(--muted); text-decoration: line-through; text-decoration-color: var(--muted); }
+  .remaining-text{ font-size: 14px; color: var(--muted); white-space:nowrap; }
+  .item.checked .remaining-text{ text-decoration: line-through; }
+
+  /* linha do preço no cartão da aba "Consumo e preço" */
+  .memo-money{ display:flex; align-items:center; gap:9px; }
+  .price-label{ font-size: 12.5px; color: var(--muted); white-space:nowrap; }
+  .price-input{
+    width:88px; height:38px; text-align:right; font-size: 15px; border:1.6px solid var(--line);
+    border-radius:8px; background:transparent; font-family:'JetBrains Mono', monospace; color: var(--ink); padding: 0 8px;
+  }
+  .price-input:focus{ outline:none; border-color: var(--green); }
+  .row-total{ flex:1; text-align:right; font-size: 15.5px; font-weight:700; white-space:nowrap; }
+  .row-total.empty{ color: var(--muted); font-weight:400; font-size: 13px; }
+
+  .cat-subtotal{
+    display:flex; justify-content:space-between; font-size: 13px; color: var(--ink-soft);
+    padding-top: 10px; margin-top: 2px; border-top: 1.5px solid var(--line);
+  }
+  .cat-subtotal b{ font-size: 14.5px; }
+
+  /* análise financeira */
+  .fin-block{ margin-bottom: 22px; }
+  .fin-title{
+    font-size: 13px; letter-spacing: 1.6px; font-weight:700; color: var(--green);
+    display:flex; align-items:center; gap:8px; margin-bottom: 10px;
+  }
+  .fin-title .divider{ flex:1; border-bottom: 1px dashed var(--line); }
+  .fin-row{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; padding: 9px 0; border-bottom: 1px dotted var(--line); font-size: 14.5px; }
+  .fin-row:last-child{ border-bottom:none; }
+  .fin-row .fin-label{ color: var(--ink-soft); }
+  .fin-row .fin-value{ font-weight:700; white-space:nowrap; }
+  .fin-row.big{ font-size: 17px; }
+  .fin-row.big .fin-value{ color: var(--green); font-family:'Special Elite', monospace; }
+
+  .bar-row{ margin-bottom: 13px; }
+  .bar-head{ display:flex; justify-content:space-between; font-size: 13px; margin-bottom: 5px; gap:8px; }
+  .bar-head .bar-pct{ color: var(--muted); white-space:nowrap; }
+  .bar-track{ height: 10px; background: var(--green-soft); border-radius: 5px; overflow:hidden; }
+  .bar-fill{ height:100%; background: var(--green); border-radius:5px; }
+
+  .add-row{ display:flex; align-items:center; gap:10px; padding-top: 10px; margin-top: 4px; }
+  .add-row input{
+    flex:1; border:none; border-bottom: 1.5px dashed var(--line); background: transparent;
+    font-family:'JetBrains Mono', monospace; font-size: 15.5px; color: var(--ink); padding: 9px 3px;
+  }
+  .add-row input::placeholder{ color: var(--muted); }
+  .add-row input:focus{ outline:none; border-bottom-color: var(--green); }
+  .add-row button{ border:none; background:none; color: var(--green); font-size: 15px; font-weight: 700; cursor:pointer; padding: 6px 4px; }
+  .add-row button:focus-visible{ outline: 2px solid var(--green); }
+
+  .empty-msg{ text-align:center; color: var(--muted); font-size: 14.5px; padding: 26px 10px; line-height:1.6; }
+
+  footer{ margin-top: 8px; }
+  .total-line{ display:flex; justify-content:space-between; font-size: 15px; letter-spacing: 0.8px; margin-bottom: 10px; }
+  .total-line b{ font-family:'Special Elite', monospace; font-size:17px; }
+
+  .progress{ height: 8px; background: var(--green-soft); border-radius: 4px; overflow:hidden; margin-bottom: 20px; }
+  .progress-fill{ height:100%; background: var(--green); width:0%; transition: width .25s ease; }
+
+  .btn-row{ display:flex; gap:10px; }
+  .btn-row button{ flex:1; padding: 14px 6px; border-radius: 8px; font-family:'Special Elite', monospace; letter-spacing: 1.2px; font-size: 13px; cursor:pointer; }
+  .reset-btn{ background: var(--ink); color: var(--paper); border:none; }
+  .reset-btn:active{ transform: translateY(1px); }
+  .reset-btn:focus-visible{ outline: 2px solid var(--stamp); outline-offset:2px; }
+  .select-btn{ background: var(--paper); color: var(--green); border: 1.6px solid var(--green); }
+  .select-btn:active{ transform: translateY(1px); }
+  .select-btn:focus-visible{ outline: 2px solid var(--green); outline-offset:2px; }
+
+  .status{ text-align:center; font-size: 11.5px; color: var(--muted); margin-top: 14px; letter-spacing: 1px; }
+
+  .link-btn{
+    display:block; margin: 10px auto 0; background:none; border:none; color: var(--green);
+    font-family:'JetBrains Mono', monospace; font-size: 12px; text-decoration: underline; cursor:pointer; padding: 6px;
+  }
+  .link-btn:focus-visible{ outline: 2px solid var(--green); }
+
+  .sheet-help{ font-size: 12.5px; color: var(--ink-soft); line-height: 1.55; margin: 0 0 12px; }
+  .backup-text{
+    width:100%; height: 130px; border:1.6px solid var(--line); border-radius:8px; background: var(--page-bg);
+    font-family:'JetBrains Mono', monospace; font-size: 11px; color: var(--ink-soft); padding: 10px; resize: vertical;
+  }
+  .backup-text:focus{ outline:none; border-color: var(--green); }
+  .sheet-btns{ display:flex; gap:10px; margin-top: 12px; }
+  .sheet-btns button{
+    flex:1; padding: 12px 6px; border-radius: 8px; border: 1.6px solid var(--green); background: var(--paper);
+    color: var(--green); font-family:'JetBrains Mono', monospace; font-size: 12.5px; font-weight:700; cursor:pointer;
+  }
+  .sheet-btns button:active{ transform: translateY(1px); }
+  .backup-status{ text-align:center; font-size: 12px; color: var(--green); margin-top: 10px; min-height: 16px; }
+
+  /* tela de acesso */
+  .gate{
+    position:fixed; inset:0; z-index:80; background: var(--page-bg);
+    display:flex; align-items:center; justify-content:center; padding: 24px 14px;
+  }
+  .gate.hidden{ display:none; }
+  .gate-card{
+    width:100%; max-width: 360px; background: var(--paper); padding: 32px 26px 28px;
+    box-shadow: 0 18px 34px -14px var(--paper-shadow); transform: rotate(-0.4deg);
+  }
+  .gate-card h2{ font-family:'Special Elite', monospace; font-size: 21px; letter-spacing:1.5px; margin:0 0 4px; text-align:center; }
+  .gate-card .gate-sub{ font-size: 11.5px; letter-spacing:2px; color: var(--muted); text-align:center; text-transform:uppercase; margin-bottom: 22px; }
+  .gate-field{ margin-bottom: 14px; }
+  .gate-field label{ display:block; font-size: 12px; color: var(--ink-soft); margin-bottom: 6px; letter-spacing:0.5px; }
+  .gate-field input{
+    width:100%; height: 46px; border:1.6px solid var(--line); border-radius:8px; background: transparent;
+    font-family:'JetBrains Mono', monospace; font-size: 16px; color: var(--ink); padding: 0 12px;
+  }
+  .gate-field input:focus{ outline:none; border-color: var(--green); }
+  .gate-check{ display:flex; align-items:center; gap:10px; font-size:13px; color: var(--ink-soft); margin: 4px 0 6px; cursor:pointer; }
+  .gate-check input{ width:22px; height:22px; accent-color: var(--green); flex:0 0 auto; }
+  .gate-btn{
+    width:100%; margin-top: 8px; padding: 15px; background: var(--green); color: var(--paper); border:none;
+    border-radius:8px; font-family:'Special Elite', monospace; letter-spacing:2px; font-size:14px; cursor:pointer;
+  }
+  .gate-btn:active{ transform: translateY(1px); }
+  .gate-msg{ text-align:center; font-size: 12.5px; color: var(--stamp); margin-top: 14px; min-height: 18px; line-height:1.4; }
+
+  /* aba de usuarios */
+  .user-row{ display:flex; align-items:center; gap:9px; padding: 12px 0; border-bottom: 1px dotted var(--line); flex-wrap:wrap; }
+  .user-row:last-child{ border-bottom:none; }
+  .user-name{ flex:1 0 100%; font-size: 16px; display:flex; align-items:center; gap:8px; }
+  .user-tag{ font-size: 10.5px; letter-spacing:1px; color: var(--green); border:1px solid var(--green); border-radius:4px; padding: 2px 6px; }
+  .user-input{
+    flex:1; min-width: 120px; height: 40px; border:1.6px solid var(--line); border-radius:8px; background: transparent;
+    font-family:'JetBrains Mono', monospace; font-size: 14px; color: var(--ink); padding: 0 10px;
+  }
+  .user-input:focus{ outline:none; border-color: var(--green); }
+  .user-act{
+    height:40px; padding: 0 12px; border-radius:8px; border:1.6px solid var(--green); background: var(--paper);
+    color: var(--green); font-family:'JetBrains Mono', monospace; font-size: 12.5px; font-weight:700; cursor:pointer; white-space:nowrap;
+  }
+  .user-act.danger{ border-color: var(--stamp); color: var(--stamp); }
+  .user-act:active{ transform: translateY(1px); }
+  .user-add{ display:flex; flex-wrap:wrap; gap:9px; padding-top: 14px; }
+
+  /* aba de notas fiscais */
+  .nota-row{ display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
+  .nota-sub{ font-size:12.5px; color: var(--muted); line-height:1.5; overflow-wrap:anywhere; }
+  .nota-nome{ font-size:14.5px; overflow-wrap:anywhere; }
+  .nota-msg{ font-size:13px; margin-top:10px; min-height:18px; line-height:1.4; overflow-wrap:anywhere; }
+  .nota-msg.erro{ color: var(--stamp); }
+  .nota-msg.ok{ color: var(--green); }
+  .nota-select{
+    width:100%; height:44px; border:1.6px solid var(--line); border-radius:8px; background: var(--paper);
+    font-family:'JetBrains Mono', monospace; font-size:14px; color: var(--ink); padding: 0 8px;
+  }
+  .nota-select:focus{ outline:none; border-color: var(--green); }
+  .nota-form{ display:flex; flex-direction:column; gap:9px; }
+  .nota-resumo{ margin-top:14px; padding:12px; background: var(--green-soft); border-radius:8px; display:flex; flex-direction:column; gap:6px; }
+  .nota-linha-resumo{ font-size:14px; color: var(--ink); font-weight:700; overflow-wrap:anywhere; }
+  .nota-sug{
+    font-size:14px; line-height:1.5; padding:11px 12px; margin: 10px 0; border-left:4px solid var(--stamp);
+    background:#F6EDE9; border-radius:0 6px 6px 0; overflow-wrap:anywhere;
+  }
+  .nota-hist-cab{
+    display:block; width:100%; text-align:left; background:none; border:none; border-bottom:1px dotted var(--line);
+    padding: 12px 2px; font-family:'JetBrains Mono', monospace; font-size:13.5px; color: var(--ink); cursor:pointer; overflow-wrap:anywhere;
+  }
+  .nota-hist-corpo{ padding: 8px 4px 12px 14px; display:flex; flex-direction:column; gap:6px; }
+  .nota-vinculo{ display:flex; flex-direction:column; gap:7px; align-items:flex-start; padding: 12px 0; border-bottom: 1px dotted var(--line); }
+  .nota-aviso{
+    font-size:12.5px; line-height:1.45; padding:8px 10px; border-left:4px solid #C68A1D; background:#FBF3DF;
+    border-radius:0 6px 6px 0; overflow-wrap:anywhere; color: var(--ink);
+  }
+  .nota-auto{
+    display:inline-block; font-size:11px; letter-spacing:0.6px; font-weight:700; color: var(--green);
+    border:1px solid var(--green); border-radius:4px; padding:2px 6px; margin-bottom:4px;
+  }
+
+  .sheet-overlay{ position:fixed; inset:0; z-index:50; display:none; align-items:flex-end; justify-content:center; }
+  .sheet-overlay.open{ display:flex; }
+  .sheet-backdrop{ position:absolute; inset:0; background:#00000055; }
+  .sheet{
+    position:relative; width:100%; max-width:460px; background: var(--paper); border-radius:18px 18px 0 0;
+    padding: 20px 22px 28px; box-shadow: 0 -12px 32px #00000030;
+  }
+  .sheet-title{ text-align:center; font-family:'Special Elite', monospace; font-size:16px; margin-bottom:12px; }
+  .wheel-wrap{ position:relative; height:180px; overflow:hidden; }
+  .wheel-highlight{
+    position:absolute; left:0; right:0; top:65px; height:50px;
+    border-top: 1.5px solid var(--line); border-bottom: 1.5px solid var(--line);
+    background: var(--green-soft); pointer-events:none; border-radius:6px;
+  }
+  .wheel{
+    position:relative; list-style:none; margin:0; padding: 65px 0; height:180px; overflow-y:scroll;
+    scroll-snap-type:y mandatory; -webkit-overflow-scrolling:touch;
+  }
+  .wheel li{
+    height:50px; display:flex; align-items:center; justify-content:center; scroll-snap-align:center;
+    font-size:18px; color: var(--muted); cursor:pointer;
+  }
+  .wheel li.selected{ color: var(--green); font-weight:700; font-size:22px; }
+  .sheet-confirm{
+    width:100%; margin-top:16px; padding:14px; background: var(--green); color: var(--paper); border:none;
+    border-radius:8px; font-family:'Special Elite', monospace; letter-spacing:1.5px; font-size:14px; cursor:pointer;
+  }
+  .sheet-confirm:active{ transform: translateY(1px); }
+
+  @media (prefers-reduced-motion: reduce){ .check .stamp-mark, .progress-fill, .reset-btn, .wheel{ transition:none; scroll-behavior:auto; } }
+</style>
+</head>
+<body>
+
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <h2>LISTA DE COMPRAS</h2>
+    <div class="gate-sub">abrindo</div>
+    <div hidden>
+    <div class="gate-field">
+      <label for="gateUser">Usuário</label>
+      <input type="text" id="gateUser" autocomplete="username" autocapitalize="none" spellcheck="false">
+    </div>
+    <div class="gate-field">
+      <label for="gatePass">Senha</label>
+      <input type="password" id="gatePass" autocomplete="current-password">
+    </div>
+    <label class="gate-check"><input type="checkbox" id="gateLembrar" checked> manter conectado neste aparelho</label>
+    <button class="gate-btn" id="gateBtn">ENTRAR</button>
+    </div>
+    <div class="gate-msg" id="gateMsg"></div>
+    <div id="primeiraVez" hidden>
+      <p class="sheet-help">Este aparelho ainda não tem a sua lista. Escolha o arquivo de backup para trazer itens, preços, notas e vínculos.</p>
+      <button class="gate-btn" id="importarBtn" type="button">ESCOLHER BACKUP</button>
+    </div>
+    <input type="file" id="arquivoBackup" hidden>
+  </div>
+</div>
+
+<div class="receipt" id="appWrap" style="display:none">
+  <div class="tear top"></div>
+  <div class="paper">
+    <header>
+      <h1>LISTA DE COMPRAS</h1>
+      <div class="sub">uso doméstico · 1 pessoa</div>
+      <div class="date">
+        <span id="dateNow">--</span>
+        <span id="itemCountHeader">0 itens</span>
+      </div>
+    </header>
+
+    <div class="rede-aviso" id="redeAviso" hidden>
+      <span id="redeTxt"></span>
+      <button class="user-act" id="redeBtn" type="button">TENTAR AGORA</button>
+    </div>
+
+    <div class="equation" id="equationLine"></div>
+
+    <div class="tabs" role="tablist" id="tabsBar"></div>
+    <button class="link-btn" id="reorderTabsBtn" style="margin-top:8px">reordenar abas</button>
+
+    <div class="barcode"></div>
+
+    <div id="memoNote"></div>
+    <div id="categories"></div>
+
+    <div class="barcode"></div>
+
+    <footer>
+      <div class="total-line">
+        <span id="totalLabel">TOTAL</span>
+        <b id="totalValue">0/0</b>
+      </div>
+      <div class="progress"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="btn-row">
+        <button class="select-btn" id="selectAllBtn">MARCAR TUDO</button>
+        <button class="reset-btn" id="resetBtn">REINICIAR</button>
+      </div>
+      <div class="status" id="statusMsg">salvo automaticamente</div>
+      <button class="link-btn" id="backupBtn">backup e restauração dos dados</button>
+    </footer>
+  </div>
+  <div class="tear bottom"></div>
+</div>
+
+<div class="sheet-overlay" id="backupOverlay">
+  <div class="sheet-backdrop" id="backupBackdrop"></div>
+  <div class="sheet">
+    <div class="sheet-title">Backup dos dados</div>
+    <p class="sheet-help">
+      Seus dados ficam <b>só neste aparelho</b>. Baixe o backup de vez em quando e guarde fora do celular
+      (Drive, e-mail). Ele leva tudo: itens, preços, estoque, notas e vínculos.
+    </p>
+    <textarea class="backup-text" id="backupText" spellcheck="false" aria-label="Dados do aplicativo em formato de backup"></textarea>
+    <div class="sheet-btns">
+      <button id="copyBtn">COPIAR</button>
+      <button id="downloadBtn">BAIXAR</button>
+      <button id="restoreBtn">RESTAURAR</button>
+    </div>
+    <button class="link-btn" id="abrirArquivoBtn" type="button">restaurar de um arquivo</button>
+    <div class="backup-status" id="backupStatus"></div>
+    <button class="sheet-confirm" id="backupClose">FECHAR</button>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="tabOrderOverlay">
+  <div class="sheet-backdrop" id="tabOrderBackdrop"></div>
+  <div class="sheet">
+    <div class="sheet-title">Ordem das abas</div>
+    <p class="sheet-help">Arraste pela alcinha (⠿) para escolher a ordem em que as abas aparecem.</p>
+    <ul class="items" id="tabOrderList" style="max-height:50vh; overflow-y:auto;"></ul>
+    <button class="sheet-confirm" id="tabOrderConfirm">CONCLUÍDO</button>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="scanOverlay">
+  <div class="sheet-backdrop" id="scanBackdrop"></div>
+  <div class="sheet">
+    <div class="sheet-title">Escanear QR Code da nota</div>
+    <p class="sheet-help">Aponte a câmera para o QR Code impresso no cupom fiscal.</p>
+    <video id="scanVideo" playsinline muted style="width:100%; max-height:48vh; border-radius:10px; background:#000"></video>
+    <div class="backup-status" id="scanMsg"></div>
+    <button class="sheet-confirm" id="scanClose">FECHAR</button>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="unitOverlay">
+  <div class="sheet-backdrop" id="unitBackdrop"></div>
+  <div class="sheet">
+    <div class="sheet-title" id="unitSheetTitle">Unidade</div>
+    <div class="wheel-wrap">
+      <div class="wheel-highlight"></div>
+      <ul class="wheel" id="unitWheel"></ul>
+    </div>
+    <button class="sheet-confirm" id="unitConfirm">CONCLUIR</button>
+  </div>
+</div>
+
+<script>
+/* ===================================================================
+   BANCO DE DADOS: fica neste aparelho (localStorage). Documentos 'casa',
+   'vinculos' e 'nota-<chave>', cada um { dados, atualizado_em }.
+   O objeto `db` abaixo imita os comandos do banco em nuvem usado antes.
+   =================================================================== */
+const LISTA_ID = 'casa';
+const CHAVE_BANCO = 'lista-banco';
+function lerBanco(){ const t = localStorage.getItem(CHAVE_BANCO); return t ? JSON.parse(t) : {}; }
+function gravarBanco(o){ localStorage.setItem(CHAVE_BANCO, JSON.stringify(o)); }
+/* mesma "cara" de um banco em nuvem, mas tudo fica no armazenamento deste aparelho */
+const bancoLocal = (() => {
+  const foto = (id, o) => ({ id, exists: id in o, data: () => o[id], metadata: { fromCache: false, hasPendingWrites: false } });
+  const col = {
+    doc: id => ({
+      get: async () => foto(id, lerBanco()),
+      set: async d => { const o = lerBanco(); o[id] = d; gravarBanco(o); },
+      delete: async () => { const o = lerBanco(); delete o[id]; gravarBanco(o); },
+      /* outra janela do app neste mesmo aparelho */
+      onSnapshot: fn => {
+        fn(foto(id, lerBanco()));
+        let antes = JSON.stringify(lerBanco()[id]);
+        window.addEventListener('storage', e => {
+          if(e.key !== CHAVE_BANCO) return;
+          const o = lerBanco(), agora = JSON.stringify(o[id]);
+          if(agora !== antes){ antes = agora; fn(foto(id, o)); }
+        });
+      },
+    }),
+    limit: () => ({ get: async () => { const o = lerBanco(); return { docs: Object.keys(o).map(k => foto(k, o)), metadata: { fromCache: false } }; } }),
+  };
+  return { collection: () => col };
+})();
+const bancoPronto = Promise.resolve(bancoLocal);
+bancoPronto.catch(() => {});
+const copia = v => JSON.parse(JSON.stringify(v));
+const filaEscrita = {};                                  // uma gravação por vez em cada documento
+function emFila(id, fn){
+  const r = (filaEscrita[id] || Promise.resolve()).then(fn);
+  filaEscrita[id] = r.catch(() => {});
+  return r;
+}
+const linhaDe = s => ({ id: s.id, dados: copia(s.data()).dados });
+function consulta(){
+  const q = { op: 'select', id: null, prefixo: null, valor: null, um: false };
+  const b = {
+    select: () => b,
+    eq: (c, v) => { q.id = v; return b; },
+    like: (c, v) => { q.prefixo = v.replace(/%$/, ''); return b; },
+    maybeSingle: () => { q.um = true; return b; },
+    upsert: v => { q.op = 'upsert'; q.valor = copia(v); return b; },
+    delete: () => { q.op = 'delete'; return b; },
+  };
+  const lerUm = async (col, id) => {
+    const s = await col.doc(id).get();
+    if(s.metadata && s.metadata.fromCache) throw new Error('sem conexão');   // cópia velha não serve de base para gravar
+    return s.exists ? linhaDe(s) : null;
+  };
+  const executar = async () => {
+    const col = (await bancoPronto).collection('lista');
+    if(q.op === 'upsert'){
+      const { id, dados, atualizado_em } = q.valor;
+      await emFila(id, () => col.doc(id).set({ dados, atualizado_em }));
+      return null;
+    }
+    if(q.op === 'delete'){
+      const antes = await lerUm(col, q.id);
+      await emFila(q.id, () => col.doc(q.id).delete());
+      return antes ? [antes] : [];
+    }
+    if(q.id !== null){ const l = await lerUm(col, q.id); return q.um ? l : (l ? [l] : []); }
+    const s = await col.limit(1000).get();
+    if(s.metadata && s.metadata.fromCache) throw new Error('sem conexão');
+    return s.docs.filter(d => d.id.startsWith(q.prefixo || '')).map(linhaDe);
+  };
+  b.then = (ok, ruim) => executar().then(data => ({ data, error: null }), error => ({ data: null, error })).then(ok, ruim);
+  return b;
+}
+const db = {
+  from: consulta,
+  /* avisa quando a lista muda em outro aparelho ou janela */
+  aoMudar(id, fn){
+    let primeira = true;
+    bancoPronto.then(b => b.collection('lista').doc(id).onSnapshot(s => {
+      if(!s.exists || s.metadata.fromCache || s.metadata.hasPendingWrites) return;
+      if(primeira){ primeira = false; return; }
+      fn({ new: linhaDe(s) });
+    }, () => {})).catch(() => {});
+  },
+};
+
+/* ===================================================================
+   MODO SEM INTERNET (carrinho)
+   - A última lista carregada fica guardada no aparelho (localStorage 'lista-cache'),
+     junto com o "inCart" de cada item na última sincronização (baseInCart).
+   - Sem internet, o app abre com essa cópia e só a aba do carrinho funciona.
+   - As marcações do carrinho feitas offline = itens cujo inCart difere da base.
+     Ao voltar a internet, elas são aplicadas SOBRE a lista mais recente do banco
+     (o resto da lista vem do banco, então não apaga o que a outra pessoa mudou).
+   =================================================================== */
+const CACHE_KEY = 'lista-cache';
+let modoOffline = false;
+let baseInCart = {};
+let sincronizando = false;
+let escutando = false;
+let TEMPO_REDE = 20000;
+
+function comTimeout(promessa, ms){
+  return Promise.race([promessa, new Promise((_, rej) => setTimeout(() => rej(new Error('tempo esgotado')), ms || TEMPO_REDE))]);
+}
+function mapaInCart(lista){
+  const m = {};
+  lista.forEach(c => c.items.forEach(i => { m[i.id] = !!i.inCart; }));
+  return m;
+}
+function lerCache(){
+  try{
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY));
+    return c && Array.isArray(c.state) && c.state.length ? c : null;
+  }catch(e){ return null; }
+}
+function salvarCache(){
+  if(!state) return;
+  try{ localStorage.setItem(CACHE_KEY, JSON.stringify({ state, base: baseInCart, quando: new Date().toISOString() })); }catch(e){}
+}
+function marcasPendentes(estado, base){
+  const lista = estado || state, ref = base || baseInCart, out = [];
+  if(!lista) return out;
+  lista.forEach(c => c.items.forEach(i => {
+    if(ref[i.id] !== undefined && !!i.inCart !== ref[i.id]) out.push({ id: i.id, inCart: !!i.inCart });
+  }));
+  return out;
+}
+function aplicarMarcas(lista, marcas){
+  marcas.forEach(m => {
+    for(const c of lista){
+      const i = c.items.find(x => x.id === m.id);
+      if(i){ i.inCart = m.inCart; break; }
+    }
+  });
+}
+function fmtDataHora(iso){
+  const d = new Date(iso);
+  return isNaN(d) ? '—' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+const UNITS = ['un','kg','g','L','ml','pct','cx','dz'];
+const ROW_H = 50;
+const WEEKS_PER_MONTH = 4;
+
+const DEFAULTS = [
+  { id:'frutas', label:'FRUTAS', code:'01', items:[
+    ['Banana','kg'],['Maçã','kg'],['Laranja','kg'],['Mamão','un'],['Limão','kg']
+  ]},
+  { id:'verduras', label:'VERDURAS E LEGUMES', code:'02', items:[
+    ['Alface','un'],['Tomate','kg'],['Cebola','kg'],['Cenoura','kg'],['Batata','kg']
+  ]},
+  { id:'geladeira', label:'GELADEIRA', code:'03', items:[
+    ['Leite','L'],['Ovos','dz'],['Queijo','kg'],['Iogurte','un'],['Frango ou carne','kg'],['Manteiga/margarina','un']
+  ]},
+  { id:'armario', label:'ARMÁRIO/DESPENSA', code:'04', items:[
+    ['Arroz','kg'],['Feijão','kg'],['Macarrão','pct'],['Óleo','L'],['Sal','kg'],['Café','pct'],['Açúcar','kg']
+  ]},
+  { id:'limpeza', label:'LIMPEZA E HIGIENE', code:'05', items:[
+    ['Detergente','un'],['Sabão em pó','pct'],['Desinfetante','L'],['Papel higiênico','pct'],['Sabonete','un'],
+    ['Pasta de dente','un'],['Shampoo','un'],['Álcool em gel','un'],['Sacos de lixo','pct']
+  ]},
+];
+
+function uid(){ return Math.random().toString(36).slice(2,10); }
+function fmtQty(n){ return Math.round(n*100)/100; }
+function stepFor(unit){ if(unit==='kg'||unit==='L') return 0.5; if(unit==='g'||unit==='ml') return 50; return 1; }
+function monthQty(item){ return fmtQty(item.weekQty * WEEKS_PER_MONTH); }
+function brl(v){ return v.toLocaleString('pt-BR', { style:'currency', currency:'BRL' }); }
+
+function makeItems(pairs){
+  return pairs.map(([name,unit]) => ({ id: uid(), name, unit, haveQty:0, weekQty:0, price:0, inCart:false, custom:false }));
+}
+
+function buildDefaultState(){
+  return DEFAULTS.map(cat => ({ id: cat.id, label: cat.label, code: cat.code, items: makeItems(cat.items) }));
+}
+
+const TAB_DEFS = {
+  tenho:      { tab: '🏠', full: '🏠 O que tenho em casa', aria: 'O que tenho em casa', icon: true },
+  carrinho:   { tab: '🛒', full: '🛒 Falta botar no carrinho', aria: 'Falta botar no carrinho', icon: true },
+  semana:     { tab: '🏷️<br>CONSUMO E PREÇO', full: '🏷️ Consumo e preço', aria: 'Consumo e preço' },
+  notas:      { tab: '🧾<br>NOTAS', full: '🧾 Notas fiscais', aria: 'Notas fiscais' },
+  financeiro: { tab: 'ANÁLISE<br>FINANCEIRA', full: 'Análise financeira', aria: 'Análise financeira' },
+  usuarios:   { tab: 'USUÁRIOS<br>E ACESSO', full: 'Usuários e acesso', aria: 'Usuários e acesso' },
+};
+const DEFAULT_TAB_ORDER = ['tenho','carrinho','semana','notas','financeiro'];
+
+function loadTabOrder(){
+  try{
+    const salvo = JSON.parse(localStorage.getItem('tabOrder'));
+    if(Array.isArray(salvo) && salvo.length){
+      const validas = salvo.filter(id => DEFAULT_TAB_ORDER.includes(id));
+      DEFAULT_TAB_ORDER.forEach(id => { if(!validas.includes(id)) validas.push(id); });
+      return validas;
+    }
+  }catch(e){}
+  return DEFAULT_TAB_ORDER.slice();
+}
+function saveTabOrder(){
+  try{ localStorage.setItem('tabOrder', JSON.stringify(tabOrder)); }catch(e){}
+}
+
+function loadCollapsedCats(){
+  try{
+    const salvo = JSON.parse(localStorage.getItem('collapsedCats'));
+    if(salvo && typeof salvo === 'object') return salvo;
+  }catch(e){}
+  return {};
+}
+function saveCollapsedCats(){
+  try{ localStorage.setItem('collapsedCats', JSON.stringify(collapsedCats)); }catch(e){}
+}
+let collapsedCats = loadCollapsedCats();
+
+let tabOrder = loadTabOrder();
+function renderTabs(){
+  const wrap = document.getElementById('tabsBar');
+  wrap.innerHTML = tabOrder.map(id => {
+    const def = TAB_DEFS[id];
+    return `<button class="tab-btn${def.icon ? ' icon-only' : ''}" data-tab="${id}" role="tab" aria-label="${def.aria}">${def.tab}</button>`;
+  }).join('');
+  wrap.querySelectorAll('.tab-btn').forEach(b => {
+    b.onclick = () => mudarAba(b.dataset.tab);
+  });
+}
+renderTabs();
+
+/* troca de aba (toque na aba ou arrastar para os lados) */
+function mudarAba(id, direcao){
+  if(modoOffline && id !== 'carrinho'){ aviso('sem conexão — só o carrinho funciona agora'); return; }
+  currentTab = id;
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  centralizarAbaAtiva();
+  if(direcao){
+    catsEl.classList.remove('troca');
+    void catsEl.offsetWidth;            // reinicia a animação
+    catsEl.classList.add('troca');
+  }
+}
+/* a barra de abas rola para o lado; mantém a aba ativa à vista */
+function centralizarAbaAtiva(){
+  const barra = document.getElementById('tabsBar');
+  const b = barra.querySelector('.tab-btn.active');
+  if(!b) return;
+  const dentro = b.getBoundingClientRect().left - barra.getBoundingClientRect().left;
+  barra.scrollTo({ left: barra.scrollLeft + dentro - (barra.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
+}
+
+/* arrastar para os lados troca de aba: para a esquerda = próxima, para a direita = anterior.
+   Só vale para um gesto rápido, bem horizontal; ignora campos, alças de arraste, a própria
+   barra de abas, folhas abertas (unidade, backup, câmera...) e as bordas da tela (gesto de voltar). */
+function decidirSwipe(dx, dy, ms){
+  return ms <= 700 && Math.abs(dx) >= 70 && Math.abs(dy) <= Math.abs(dx) * 0.6;
+}
+(function(){
+  let x0 = 0, y0 = 0, t0 = 0, ativo = false;
+  const bloqueado = e => e.closest && e.closest('input, textarea, select, video, .grip, .tabs, .wheel, .sheet-overlay');
+  const folhaAberta = () => document.querySelector('.sheet-overlay.open');
+  document.addEventListener('touchstart', e => {
+    ativo = false;
+    if(e.touches.length !== 1) return;
+    if(document.getElementById('appWrap').style.display === 'none') return;   // tela de login
+    if(folhaAberta() || arrastando || bloqueado(e.target)) return;
+    const t = e.touches[0];
+    if(t.clientX < 16 || t.clientX > innerWidth - 16) return;
+    x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); ativo = true;
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if(!ativo) return;
+    ativo = false;
+    if(folhaAberta() || arrastando) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - x0, dy = t.clientY - y0;
+    if(!decidirSwipe(dx, dy, Date.now() - t0)) return;
+    const i = tabOrder.indexOf(currentTab), j = dx < 0 ? i + 1 : i - 1;
+    if(i < 0 || j < 0 || j >= tabOrder.length) return;     // nas pontas não faz nada
+    mudarAba(tabOrder[j], dx < 0 ? 'esq' : 'dir');
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => { ativo = false; }, { passive: true });
+})();
+
+let state = null;
+let currentTab = tabOrder[0];
+const catsEl = document.getElementById('categories');
+const memoNoteEl = document.getElementById('memoNote');
+const statusEl = document.getElementById('statusMsg');
+
+function migrar(lista){
+  let changed = false;
+  lista.forEach(cat => {
+    cat.items.forEach(item => {
+      if(item.need === undefined && item.needQty === undefined && item.weekQty === undefined){
+        item.need = true; item.have = false; item.inCart = !!item.checked;
+        delete item.checked; changed = true;
+      }
+    });
+  });
+  lista.forEach(cat => {
+    const defCat = DEFAULTS.find(d => d.id === cat.id);
+    cat.items.forEach(item => {
+      if(item.needQty === undefined && item.weekQty === undefined){
+        const defPair = defCat && defCat.items.find(p => p[0] === item.name);
+        item.unit = defPair ? defPair[1] : 'un';
+        item.needQty = item.need ? 1 : 0;
+        item.haveQty = item.have ? 1 : 0;
+        delete item.need; delete item.have;
+        changed = true;
+      }
+      if(item.weekQty === undefined){ item.weekQty = 0; changed = true; }
+      if(item.haveQty === undefined){ item.haveQty = 0; changed = true; }
+      if(item.price === undefined){ item.price = 0; changed = true; }
+      if(item.unit === undefined){ item.unit = 'un'; changed = true; }
+      /* "o que devo comprar" foi incorporado ao "consumo da semana" —
+         itens que ainda não tinham consumo registrado herdam o valor antigo */
+      if(item.needQty !== undefined){
+        if(item.weekQty === 0 && item.needQty > 0) item.weekQty = item.needQty;
+        delete item.needQty;
+        changed = true;
+      }
+    });
+  });
+  DEFAULTS.forEach(cat => {
+    if(!lista.find(c => c.id === cat.id)){
+      lista.push({ id: cat.id, label: cat.label, code: cat.code, items: makeItems(cat.items) });
+      changed = true;
+    }
+  });
+  return changed;
+}
+
+let salvandoTimer = null;
+let ultimoEnvio = 0;
+
+function aviso(txt){ statusEl.textContent = txt; }
+
+
+/* ===================================================================
+   CONTROLE DE ACESSO
+   =================================================================== */
+let usuarioAtual = null;
+let usuarios = [];
+
+async function hashSenha(usuario, senha){
+  const txt = usuario.toLowerCase().trim() + ':' + senha + ':lista-compras';
+  if(window.crypto && crypto.subtle){
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2,'0')).join('');
+  }
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for(let i = 0; i < txt.length; i++){
+    h1 = ((h1 ^ txt.charCodeAt(i)) * 16777619) >>> 0;
+    h2 = ((h2 + txt.charCodeAt(i) * (i + 7)) * 2246822519) >>> 0;
+  }
+  return 'x' + h1.toString(16) + h2.toString(16);
+}
+
+async function carregarUsuarios(){
+  const { data, error } = await db.from('usuarios').select('usuario, senha_hash').order('usuario');
+  if(error) throw error;
+  usuarios = data || [];
+}
+
+const gate = document.getElementById('gate');
+const gateMsg = document.getElementById('gateMsg');
+
+/* ---- "manter conectado neste aparelho" ----
+   Guarda no aparelho (localStorage) o usuário e o hash da senha — nunca a senha digitada.
+   Na próxima abertura, o app confere esse hash com o do banco: se a senha foi trocada ou
+   o usuário removido, a sessão deixa de valer e a tela de acesso volta. "Sair da conta"
+   apaga o que foi guardado. */
+const SESSAO_KEY = 'lista-sessao';
+function lerSessao(){
+  try{
+    const s = JSON.parse(localStorage.getItem(SESSAO_KEY));
+    return s && s.usuario && s.hash ? s : null;
+  }catch(e){ return null; }
+}
+function salvarSessao(usuario, hash){
+  try{ localStorage.setItem(SESSAO_KEY, JSON.stringify({ usuario, hash })); }catch(e){}
+}
+function limparSessao(){
+  try{ localStorage.removeItem(SESSAO_KEY); }catch(e){}
+}
+
+function entrar(reg){
+  usuarioAtual = reg.usuario;
+  gateMsg.textContent = '';
+  document.getElementById('gatePass').value = '';
+  loadState().then(() => {
+    if(!state) return;               // sem lista: a tela de abertura mostra o aviso
+    gate.classList.add('hidden');
+    document.getElementById('appWrap').style.display = '';
+  });
+}
+
+async function tentarEntrar(){
+  const u = document.getElementById('gateUser').value.trim().toLowerCase();
+  const p = document.getElementById('gatePass').value;
+  if(!u || !p){ gateMsg.textContent = 'Preencha usuário e senha.'; return; }
+
+  gateMsg.textContent = 'verificando...';
+  try{
+    await carregarUsuarios();
+  }catch(e){
+    gateMsg.textContent = 'Não foi possível falar com o banco de dados. Verifique a conexão e se a tabela de usuários foi criada.';
+    return;
+  }
+
+  const reg = usuarios.find(x => x.usuario.toLowerCase() === u);
+  const hash = await hashSenha(u, p);
+  if(!reg || reg.senha_hash !== hash){
+    gateMsg.textContent = 'Usuário ou senha incorretos.';
+    document.getElementById('gatePass').value = '';
+    return;
+  }
+
+  if(document.getElementById('gateLembrar').checked) salvarSessao(reg.usuario, hash);
+  else limparSessao();
+  entrar(reg);
+}
+
+/* ao abrir o app: se este aparelho já está conectado, entra direto */
+async function entrarAutomatico(){
+  const s = lerSessao();
+  if(!s) return false;
+  gateMsg.textContent = 'entrando...';
+  document.getElementById('gateBtn').disabled = true;
+  try{
+    await comTimeout(carregarUsuarios(), 6000);
+  }catch(e){
+    document.getElementById('gateBtn').disabled = false;
+    /* sem conexão: não apaga a sessão. Se há uma cópia da lista neste aparelho, abre em modo
+       sem internet (só carrinho); senão, só avisa. */
+    if(lerCache()){
+      usuarioAtual = s.usuario;
+      gateMsg.textContent = '';
+      gate.classList.add('hidden');
+      document.getElementById('appWrap').style.display = '';
+      loadState(true);
+      return true;
+    }
+    gateMsg.textContent = 'Sem conexão com o banco de dados e sem lista guardada neste aparelho. Conecte-se à internet e abra o app de novo.';
+    return true;
+  }
+  document.getElementById('gateBtn').disabled = false;
+  const reg = usuarios.find(x => x.usuario === s.usuario);
+  if(!reg || reg.senha_hash !== s.hash){
+    limparSessao();
+    gateMsg.textContent = 'Sua sessão expirou (a senha foi trocada ou o acesso removido). Entre novamente.';
+    document.getElementById('gateUser').value = s.usuario;
+    document.getElementById('gatePass').focus();
+    return false;
+  }
+  entrar(reg);
+  return true;
+}
+
+function sair(){
+  limparSessao();
+  usuarioAtual = null;
+  currentTab = tabOrder[0];
+  document.getElementById('appWrap').style.display = 'none';
+  gate.classList.remove('hidden');
+  document.getElementById('gateUser').value = '';
+  document.getElementById('gatePass').value = '';
+  gateMsg.textContent = '';
+}
+
+document.getElementById('gateBtn').onclick = tentarEntrar;
+['gateUser','gatePass'].forEach(id => {
+  document.getElementById(id).addEventListener('keydown', e => { if(e.key === 'Enter') tentarEntrar(); });
+});
+
+/* ---- aba de usuarios ---- */
+function avisoUsuarios(txt, erro){
+  const el = document.getElementById('usuariosMsg');
+  if(!el) return;
+  el.textContent = txt;
+  el.style.color = erro ? 'var(--stamp)' : 'var(--green)';
+  if(txt) setTimeout(() => { if(el.textContent === txt) el.textContent = ''; }, 3500);
+}
+
+function renderUsuarios(){
+  const bloco = document.createElement('div');
+  bloco.className = 'category';
+
+  const label = document.createElement('div');
+  label.className = 'category-label';
+  label.innerHTML = '<span class="code">06</span> USUÁRIOS CADASTRADOS<span class="divider"></span>';
+  bloco.appendChild(label);
+
+  const ul = document.createElement('ul');
+  ul.className = 'items';
+
+  usuarios.forEach(u => {
+    const li = document.createElement('li');
+    li.className = 'user-row';
+
+    const nome = document.createElement('div');
+    nome.className = 'user-name';
+    nome.textContent = u.usuario;
+    if(u.usuario === usuarioAtual){
+      const tag = document.createElement('span');
+      tag.className = 'user-tag';
+      tag.textContent = 'você';
+      nome.appendChild(tag);
+    }
+
+    const nova = document.createElement('input');
+    nova.className = 'user-input';
+    nova.type = 'password';
+    nova.placeholder = 'nova senha';
+    nova.setAttribute('aria-label', 'Nova senha de ' + u.usuario);
+
+    const salvar = document.createElement('button');
+    salvar.className = 'user-act';
+    salvar.textContent = 'trocar senha';
+    salvar.onclick = async () => {
+      const senha = nova.value;
+      if(senha.length < 4){ avisoUsuarios('A senha precisa de ao menos 4 caracteres.', true); return; }
+      try{
+        const hash = await hashSenha(u.usuario, senha);
+        const { error } = await db.from('usuarios').update({ senha_hash: hash }).eq('usuario', u.usuario);
+        if(error) throw error;
+        /* trocou a própria senha: mantém este aparelho conectado com a senha nova */
+        if(u.usuario === usuarioAtual && lerSessao()) salvarSessao(u.usuario, hash);
+        nova.value = '';
+        await carregarUsuarios();
+        render();
+        avisoUsuarios('Senha de ' + u.usuario + ' atualizada.');
+      }catch(e){ avisoUsuarios('Não foi possível atualizar a senha.', true); }
+    };
+
+    const remover = document.createElement('button');
+    remover.className = 'user-act danger';
+    remover.textContent = 'remover';
+    remover.onclick = async () => {
+      if(usuarios.length === 1){ avisoUsuarios('Precisa existir ao menos um usuário.', true); return; }
+      if(u.usuario === usuarioAtual){ avisoUsuarios('Você não pode remover o próprio acesso.', true); return; }
+      try{
+        const { error } = await db.from('usuarios').delete().eq('usuario', u.usuario);
+        if(error) throw error;
+        await carregarUsuarios();
+        render();
+        avisoUsuarios(u.usuario + ' removido.');
+      }catch(e){ avisoUsuarios('Não foi possível remover.', true); }
+    };
+
+    li.appendChild(nome); li.appendChild(nova); li.appendChild(salvar); li.appendChild(remover);
+    ul.appendChild(li);
+  });
+
+  bloco.appendChild(ul);
+
+  const add = document.createElement('div');
+  add.className = 'user-add';
+  const nu = document.createElement('input');
+  nu.className = 'user-input'; nu.type = 'text'; nu.placeholder = 'novo usuário';
+  nu.setAttribute('autocapitalize','none'); nu.spellcheck = false;
+  const np = document.createElement('input');
+  np.className = 'user-input'; np.type = 'password'; np.placeholder = 'senha';
+  const nb = document.createElement('button');
+  nb.className = 'user-act'; nb.textContent = 'cadastrar';
+  nb.onclick = async () => {
+    const nome = nu.value.trim().toLowerCase();
+    const senha = np.value;
+    if(!nome){ avisoUsuarios('Informe o nome do usuário.', true); return; }
+    if(senha.length < 4){ avisoUsuarios('A senha precisa de ao menos 4 caracteres.', true); return; }
+    if(usuarios.find(x => x.usuario.toLowerCase() === nome)){ avisoUsuarios('Esse usuário já existe.', true); return; }
+    try{
+      const hash = await hashSenha(nome, senha);
+      const { error } = await db.from('usuarios').insert({ usuario: nome, senha_hash: hash });
+      if(error) throw error;
+      nu.value = ''; np.value = '';
+      await carregarUsuarios();
+      render();
+      avisoUsuarios(nome + ' cadastrado.');
+    }catch(e){ avisoUsuarios('Não foi possível cadastrar.', true); }
+  };
+  add.appendChild(nu); add.appendChild(np); add.appendChild(nb);
+  bloco.appendChild(add);
+
+  const msg = document.createElement('div');
+  msg.id = 'usuariosMsg';
+  msg.style.cssText = 'text-align:center; font-size:12.5px; margin-top:14px; min-height:18px;';
+  bloco.appendChild(msg);
+
+  catsEl.appendChild(bloco);
+}
+
+/* Nunca abre uma lista "padrão" por causa de falha de rede: se não conseguir ler o banco,
+   usa a cópia guardada no aparelho (só carrinho) ou, sem cópia, não abre — assim uma lista
+   vazia nunca sobrescreve a lista real. A lista padrão só nasce se o banco responde
+   normalmente e a linha realmente não existe (primeira vez do sistema). */
+async function loadState(forcarOffline){
+  aviso('conectando...');
+  let remoto = null, semRede = !!forcarOffline;
+  if(!semRede){
+    try{
+      const { data, error } = await comTimeout(db
+        .from('lista_compras')
+        .select('dados')
+        .eq('id', LISTA_ID)
+        .maybeSingle());
+      if(error) throw error;
+      remoto = data && data.dados;
+    }catch(e){ semRede = true; }
+  }
+
+  if(semRede){
+    const c = lerCache();
+    if(!c){ bloquearSemLista(); return; }
+    state = c.state; baseInCart = c.base || {};
+    migrar(state);
+    modoOffline = true;
+    currentTab = 'carrinho';
+    aviso('sem conexão — usando a última lista guardada');
+    render();
+    return;
+  }
+
+  const c = lerCache();
+  const marcas = c ? marcasPendentes(c.state, c.base || {}) : [];   // marcações feitas offline e ainda não enviadas
+  if(Array.isArray(remoto) && remoto.length){
+    baseInCart = mapaInCart(remoto);
+    state = remoto;
+    let mudou = migrar(state);
+    if(marcas.length){ aplicarMarcas(state, marcas); mudou = true; }
+    salvarCache();
+    if(mudou) await enviar();
+    else aviso('sincronizado');
+  }else{
+    bloquearSemLista(); return;      // banco sem a lista: nunca grava uma lista padrão por cima
+  }
+  render();
+  if(!escutando){ escutando = true; escutarMudancas(); }
+}
+
+/* grava de fato no banco */
+async function enviar(){
+  try{
+    aviso('salvando...');
+    ultimoEnvio = Date.now();
+    const { error } = await comTimeout(db
+      .from('lista_compras')
+      .upsert({ id: LISTA_ID, dados: state, atualizado_em: new Date().toISOString() }));
+    if(error) throw error;
+    baseInCart = mapaInCart(state);
+    salvarCache();
+    if(modoOffline){ modoOffline = false; render(); }
+    aviso('sincronizado');
+    return true;
+  }catch(e){
+    entrarModoOffline();
+    aviso('falha ao salvar — verifique a conexão');
+    return false;
+  }
+}
+
+/* agrupa alteracoes seguidas num unico envio */
+function saveState(){
+  salvarCache();                       // a marcação já fica guardada no aparelho
+  if(modoOffline){
+    atualizarAvisoRede();
+    aviso('sem conexão — marcação guardada no aparelho');
+    return;
+  }
+  aviso('salvando...');
+  clearTimeout(salvandoTimer);
+  salvandoTimer = setTimeout(enviar, 700);
+}
+
+/* recebe alteracoes feitas no outro aparelho */
+function escutarMudancas(){
+  db.aoMudar(LISTA_ID, (payload) => {
+        if(arrastando) return;   // não interrompe um arraste em andamento
+        if(Date.now() - ultimoEnvio < 2500) return;   // eco do proprio envio
+        const dados = payload.new && payload.new.dados;
+        if(!Array.isArray(dados) || !dados.length) return;
+        const ativo = document.activeElement;
+        if(ativo && (ativo.tagName === 'INPUT' || ativo.tagName === 'TEXTAREA')) return;
+        if(modoOffline || marcasPendentes().length){ sincronizar(); return; }   // há marcações suas a enviar: junta em vez de sobrescrever
+        state = dados;
+        migrar(state);
+        baseInCart = mapaInCart(state);
+        salvarCache();
+        render();
+        aviso('atualizado pelo outro aparelho');
+        setTimeout(() => aviso('sincronizado'), 2500);
+      });
+}
+
+/* ---- sem internet: aviso, bloqueio de abas e sincronização ---- */
+function entrarModoOffline(){
+  const novo = !modoOffline;
+  modoOffline = true;
+  salvarCache();
+  if(novo){
+    if(currentTab !== 'carrinho') currentTab = 'carrinho';   // sem internet só o carrinho funciona
+    if(state) render();
+  }else atualizarAvisoRede();
+}
+
+function atualizarAvisoRede(){
+  const barra = document.getElementById('redeAviso');
+  if(!barra) return;
+  const n = state ? marcasPendentes().length : 0;
+  const c = lerCache();
+  const marc = n + (n === 1 ? ' marcação' : ' marcações');
+  if(modoOffline){
+    barra.hidden = false;
+    document.getElementById('redeTxt').textContent = 'SEM CONEXÃO · só o carrinho funciona · ' + marc + ' para enviar' + (c ? ' · lista de ' + fmtDataHora(c.quando) : '');
+  }else if(n > 0){
+    barra.hidden = false;
+    document.getElementById('redeTxt').textContent = 'AGUARDANDO ENVIO · ' + marc;
+  }else{
+    barra.hidden = true;
+  }
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('tab-off', modoOffline && b.dataset.tab !== 'carrinho'));
+}
+
+function bloquearSemLista(){
+  usuarioAtual = null;
+  document.getElementById('appWrap').style.display = 'none';
+  gate.classList.remove('hidden');
+document.querySelector('.gate-sub').textContent = 'primeira abertura';
+  gateMsg.textContent = '';
+  document.getElementById('primeiraVez').hidden = false;
+}
+
+/* tenta falar com o banco: se der, junta as marcações feitas offline com a lista mais recente */
+async function sincronizar(){
+  if(sincronizando || !usuarioAtual || !state) return;
+  sincronizando = true;
+  try{
+    /* a sessão ainda vale? (a senha pode ter sido trocada enquanto estava sem internet) */
+    const s = lerSessao();
+    if(s){
+      await comTimeout(carregarUsuarios());
+      const reg = usuarios.find(x => x.usuario === s.usuario);
+      if(!reg || reg.senha_hash !== s.hash){
+        limparSessao();
+        sair();
+        gateMsg.textContent = 'Sua sessão expirou (a senha foi trocada ou o acesso removido). Entre novamente — suas marcações do carrinho serão enviadas.';
+        return;
+      }
+    }
+    const { data, error } = await comTimeout(db.from('lista_compras').select('dados').eq('id', LISTA_ID).maybeSingle());
+    if(error) throw error;
+    const remoto = data && data.dados;
+    if(!(Array.isArray(remoto) && remoto.length)) throw new Error('lista remota indisponível');   // nunca sobrescreve com lista vazia
+    const marcas = marcasPendentes();
+    baseInCart = mapaInCart(remoto);
+    aplicarMarcas(remoto, marcas);
+    migrar(remoto);
+    state = remoto;
+    modoOffline = false;
+    salvarCache();
+    if(marcas.length && !(await enviar())) return;      // não conseguiu enviar: continua em modo offline (enviar já avisou)
+    if(!escutando){ escutando = true; escutarMudancas(); }
+    aviso(marcas.length ? 'sincronizado — ' + marcas.length + (marcas.length === 1 ? ' marcação enviada' : ' marcações enviadas') : 'sincronizado');
+    render();
+  }catch(e){
+    if(!modoOffline){ modoOffline = true; currentTab = 'carrinho'; render(); }
+    else atualizarAvisoRede();
+  }finally{
+    sincronizando = false;
+  }
+}
+window.addEventListener('online', () => { if(usuarioAtual && (modoOffline || marcasPendentes().length)) sincronizar(); });
+document.addEventListener('visibilitychange', () => { if(!document.hidden && usuarioAtual && (modoOffline || marcasPendentes().length)) sincronizar(); });
+setInterval(() => { if(!document.hidden && usuarioAtual && (modoOffline || marcasPendentes().length)) sincronizar(); }, 15000);
+document.getElementById('redeBtn').onclick = () => { aviso('tentando conectar...'); sincronizar(); };
+
+function remaining(item){ return Math.max(0, fmtQty(item.weekQty - item.haveQty)); }
+function custoMes(item){ return monthQty(item) * item.price; }
+function custoSemana(item){ return item.weekQty * item.price; }
+function custoFalta(item){ return remaining(item) * item.price; }
+
+function somar(fn, filtro){
+  let t = 0;
+  state.forEach(cat => cat.items.forEach(i => { if(!filtro || filtro(i)) t += fn(i); }));
+  return t;
+}
+
+function getVisibleItems(cat){
+  if(currentTab === 'tenho') return cat.items.filter(i => i.weekQty > 0);
+  if(currentTab === 'carrinho') return cat.items.filter(i => remaining(i) > 0);
+  if(currentTab === 'semana') return cat.items;
+  return [];
+}
+
+function updateEquation(){
+  const el = document.getElementById('equationLine');
+  if(currentTab === 'semana'){
+    const comPreco = somar(()=>1, i => i.weekQty > 0 && i.price > 0);
+    const total = somar(()=>1, i => i.weekQty > 0);
+    el.innerHTML = `CUSTO MENSAL <span class="eq-result">${brl(somar(custoMes))}</span> · PREÇO EM <b>${comPreco}/${total}</b>`;
+  } else if(currentTab === 'notas'){
+    el.innerHTML = notasHist
+      ? `NOTAS GUARDADAS <b>${notasHist.length}</b> · ÚLTIMA <b>${notasHist.length ? fmtData(notasHist[0].emitidaEm) : '—'}</b>`
+      : `NOTAS FISCAIS · CARREGANDO...`;
+  } else if(currentTab === 'financeiro'){
+    el.innerHTML = `ANÁLISE FINANCEIRA · BASE: CONSUMO E PREÇO`;
+  } else if(currentTab === 'usuarios'){
+    el.innerHTML = `CONECTADO COMO <b>${usuarioAtual || '—'}</b> · <b>${usuarios.length}</b> COM ACESSO`;
+  } else if(currentTab === 'carrinho'){
+    let need=0, have=0;
+    state.forEach(cat => cat.items.forEach(i => { if(i.weekQty > 0){ need++; if(remaining(i) === 0) have++; } }));
+    el.innerHTML = `CONSUMO <b>${need}</b> &minus; TENHO <b>${have}</b> = FALTAM <span class="eq-result">${need-have}</span>`;
+  } else {
+    let need=0, have=0;
+    state.forEach(cat => cat.items.forEach(i => { if(i.weekQty > 0){ need++; if(remaining(i) === 0) have++; } }));
+    el.innerHTML = `TENHO EM CASA <span class="eq-result">${have}</span> DE <b>${need}</b> ITENS CONSUMIDOS`;
+  }
+}
+
+/* ---- unit wheel picker ---- */
+let wheelSelectCallback = null;
+const unitOverlay = document.getElementById('unitOverlay');
+const unitWheel = document.getElementById('unitWheel');
+
+function openUnitPicker(item, onSelect){
+  wheelSelectCallback = onSelect;
+  document.getElementById('unitSheetTitle').textContent = 'Unidade de ' + item.name;
+  unitWheel.innerHTML = UNITS.map(u => `<li data-unit="${u}">${u}</li>`).join('');
+  unitOverlay.classList.add('open');
+  const idx = Math.max(0, UNITS.indexOf(item.unit));
+  requestAnimationFrame(() => { unitWheel.scrollTop = idx * ROW_H; highlightWheelCenter(); });
+  Array.from(unitWheel.children).forEach((li, i) => {
+    li.onclick = () => unitWheel.scrollTo({ top: i * ROW_H, behavior: 'smooth' });
+  });
+}
+function closeUnitPicker(){ unitOverlay.classList.remove('open'); wheelSelectCallback = null; }
+function highlightWheelCenter(){
+  const idx = Math.round(unitWheel.scrollTop / ROW_H);
+  Array.from(unitWheel.children).forEach((li, i) => li.classList.toggle('selected', i === idx));
+}
+let wheelScrollTimer;
+unitWheel.addEventListener('scroll', () => {
+  clearTimeout(wheelScrollTimer);
+  wheelScrollTimer = setTimeout(highlightWheelCenter, 60);
+});
+function confirmWheel(){
+  const idx = Math.min(UNITS.length-1, Math.max(0, Math.round(unitWheel.scrollTop / ROW_H)));
+  if(wheelSelectCallback) wheelSelectCallback(UNITS[idx]);
+  closeUnitPicker();
+}
+document.getElementById('unitConfirm').onclick = confirmWheel;
+document.getElementById('unitBackdrop').onclick = confirmWheel;
+
+/* ---- builders ---- */
+function campoNome(item, tamanho){
+  const inp = document.createElement('input');
+  inp.className = 'name-input';
+  inp.type = 'text';
+  inp.value = item.name;
+  if(tamanho) inp.style.fontSize = tamanho;
+  inp.setAttribute('aria-label', 'Nome do item');
+  inp.addEventListener('change', () => {
+    const v = inp.value.trim();
+    if(!v){ inp.value = item.name; return; }
+    item.name = v;
+    saveState();
+  });
+  inp.addEventListener('keydown', e => { if(e.key === 'Enter') inp.blur(); });
+  return inp;
+}
+
+let arrastando = false;
+let cancelarArrasteCategoria = null;
+
+function alcaArraste(cat, li, ul){
+  const g = document.createElement('button');
+  g.className = 'grip';
+  g.type = 'button';
+  g.textContent = '⠿';
+  g.setAttribute('aria-label', 'Arrastar para reordenar');
+
+  let pid = null;
+
+  function mover(e){
+    if(pid === null || e.pointerId !== pid) return;
+    e.preventDefault();
+    const y = e.clientY;
+    let alvo = null;
+    for(const el of Array.from(ul.children)){
+      if(el === li) continue;
+      const r = el.getBoundingClientRect();
+      if(y < r.top + r.height / 2){ alvo = el; break; }
+    }
+    if(alvo) ul.insertBefore(li, alvo);
+    else ul.appendChild(li);
+  }
+
+  function soltar(e){
+    if(pid === null || e.pointerId !== pid) return;
+    pid = null;
+    arrastando = false;
+    document.removeEventListener('pointermove', mover);
+    document.removeEventListener('pointerup', soltar);
+    document.removeEventListener('pointercancel', soltar);
+    li.classList.remove('dragging');
+    document.body.classList.remove('arrastando');
+
+    /* a nova ordem vale só para os itens visíveis; os ocultos ficam onde estavam */
+    const ids = Array.from(ul.children).map(el => el.dataset.id);
+    const visiveis = ids.map(id => cat.items.find(i => i.id === id)).filter(Boolean);
+    const posicoes = [];
+    cat.items.forEach((i, idx) => { if(ids.indexOf(i.id) !== -1) posicoes.push(idx); });
+    posicoes.forEach((idx, k) => { cat.items[idx] = visiveis[k]; });
+
+    saveState(); render();
+  }
+
+  g.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    pid = e.pointerId;
+    arrastando = true;
+    li.classList.add('dragging');
+    document.body.classList.add('arrastando');
+    document.addEventListener('pointermove', mover, { passive: false });
+    document.addEventListener('pointerup', soltar);
+    document.addEventListener('pointercancel', soltar);
+  });
+
+  return g;
+}
+
+function alcaArrasteCat(section){
+  const g = document.createElement('button');
+  g.className = 'grip';
+  g.type = 'button';
+  g.textContent = '⠿';
+  g.setAttribute('aria-label', 'Arrastar para reordenar categoria');
+
+  let pid = null;
+
+  function mover(e){
+    if(pid === null || e.pointerId !== pid || !section.isConnected) return;
+    e.preventDefault();
+    const y = e.clientY;
+    let alvo = null;
+    for(const el of Array.from(catsEl.querySelectorAll(':scope > .category'))){
+      if(el === section) continue;
+      const r = el.getBoundingClientRect();
+      if(y < r.top + r.height / 2){ alvo = el; break; }
+    }
+    if(alvo) catsEl.insertBefore(section, alvo);
+    else{
+      const addRow = catsEl.querySelector(':scope > .add-category-row');
+      if(addRow) catsEl.insertBefore(section, addRow); else catsEl.appendChild(section);
+    }
+  }
+
+  function limpar(){
+    pid = null;
+    arrastando = false;
+    document.removeEventListener('pointermove', mover);
+    document.removeEventListener('pointerup', soltar);
+    document.removeEventListener('pointercancel', soltar);
+    section.classList.remove('dragging');
+    document.body.classList.remove('arrastando');
+    if(cancelarArrasteCategoria === limpar) cancelarArrasteCategoria = null;
+  }
+
+  function soltar(e){
+    if(pid === null || e.pointerId !== pid) return;
+    const aindaConectado = section.isConnected;
+    limpar();
+    if(!aindaConectado) return; /* a lista foi re-renderizada durante o arraste; ignora este solto */
+
+    const novaOrdem = Array.from(catsEl.querySelectorAll(':scope > .category')).map(el => el.dataset.catId);
+    state = novaOrdem.map(id => state.find(c => c.id === id));
+    saveState(); render();
+  }
+
+  g.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    pid = e.pointerId;
+    arrastando = true;
+    section.classList.add('dragging');
+    document.body.classList.add('arrastando');
+    document.addEventListener('pointermove', mover, { passive: false });
+    document.addEventListener('pointerup', soltar);
+    document.addEventListener('pointercancel', soltar);
+    cancelarArrasteCategoria = limpar;
+  });
+
+  return g;
+}
+
+function botaoRemover(cat, item){
+  const b = document.createElement('button');
+  b.className = 'del';
+  b.textContent = '×';
+  b.setAttribute('aria-label', 'Remover ' + item.name);
+  let armado = false;
+  b.onclick = () => {
+    if(!armado){
+      armado = true;
+      b.textContent = 'remover?';
+      b.classList.add('armed');
+      setTimeout(() => {
+        if(armado){ armado = false; b.textContent = '×'; b.classList.remove('armed'); }
+      }, 3000);
+      return;
+    }
+    cat.items = cat.items.filter(i => i.id !== item.id);
+    saveState(); render();
+  };
+  return b;
+}
+
+function buildStepper(item, field, labelTxt){
+  const stepper = document.createElement('div');
+  stepper.className = 'stepper';
+  const minus = document.createElement('button');
+  minus.className = 'step-btn'; minus.textContent = '−';
+  minus.setAttribute('aria-label','Diminuir '+item.name);
+  minus.onclick = () => { item[field] = Math.max(0, fmtQty(item[field] - stepFor(item.unit))); saveState(); render(); };
+  const input = document.createElement('input');
+  input.className = 'qty-input'; input.type='number'; input.min='0'; input.step='0.1'; input.inputMode='decimal';
+  input.value = item[field];
+  input.setAttribute('aria-label', labelTxt + ' de ' + item.name);
+  input.addEventListener('change', () => { item[field] = Math.max(0, parseFloat(input.value)||0); saveState(); render(); });
+  const plus = document.createElement('button');
+  plus.className = 'step-btn'; plus.textContent = '+';
+  plus.setAttribute('aria-label','Aumentar '+item.name);
+  plus.onclick = () => { item[field] = fmtQty(item[field] + stepFor(item.unit)); saveState(); render(); };
+  stepper.appendChild(minus); stepper.appendChild(input); stepper.appendChild(plus);
+  return stepper;
+}
+
+function finRow(label, value, big){
+  const row = document.createElement('div');
+  row.className = 'fin-row' + (big ? ' big' : '');
+  row.innerHTML = `<span class="fin-label">${label}</span><span class="fin-value">${value}</span>`;
+  return row;
+}
+
+function finBlock(title){
+  const b = document.createElement('div');
+  b.className = 'fin-block';
+  b.innerHTML = `<div class="fin-title">${title}<span class="divider"></span></div>`;
+  return b;
+}
+
+/* "Maiores custos": false = só os 5 maiores; true = os 50% mais caros (preferência do aparelho) */
+let finTop50 = false;
+try{ finTop50 = localStorage.getItem('finTop50') === '1'; }catch(e){}
+
+function renderFinanceiro(){
+  const custoMensal = somar(custoMes);
+  const custoSemanal = somar(custoSemana);
+  const semPreco = somar(()=>1, i => i.weekQty > 0 && i.price === 0);
+
+  if(custoMensal === 0){
+    const msg = document.createElement('div');
+    msg.className = 'empty-msg';
+    msg.innerHTML = 'Sem dados para analisar ainda.<br>Registre o consumo e os preços na aba Consumo e preço.';
+    catsEl.appendChild(msg);
+    return { total: 0, semPreco };
+  }
+
+  // Panorama
+  const b1 = finBlock('PANORAMA DO CONSUMO');
+  b1.appendChild(finRow('Custo semanal', brl(custoSemanal)));
+  b1.appendChild(finRow('Custo mensal', brl(custoMensal), true));
+  b1.appendChild(finRow('Projeção anual (12 meses)', brl(custoMensal * 12)));
+  b1.appendChild(finRow('Custo médio por dia', brl(custoMensal / 30)));
+  catsEl.appendChild(b1);
+
+  // Composição por categoria
+  const b2 = finBlock('COMPOSIÇÃO POR CATEGORIA');
+  const linhas = state.map(cat => ({
+    label: cat.label,
+    valor: cat.items.reduce((s,i) => s + custoMes(i), 0)
+  })).filter(l => l.valor > 0).sort((a,b) => b.valor - a.valor);
+
+  linhas.forEach(l => {
+    const pct = (l.valor / custoMensal) * 100;
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML =
+      `<div class="bar-head"><span>${l.label}</span><span class="bar-pct">${brl(l.valor)} · ${pct.toFixed(1)}%</span></div>
+       <div class="bar-track"><div class="bar-fill" style="width:${pct.toFixed(1)}%"></div></div>`;
+    b2.appendChild(row);
+  });
+  catsEl.appendChild(b2);
+
+  // Maiores custos
+  const todos = [];
+  state.forEach(cat => cat.items.forEach(i => { if(custoMes(i) > 0) todos.push(i); }));
+  todos.sort((a,b) => custoMes(b) - custoMes(a));
+  const b3 = finBlock('MAIORES CUSTOS DO MÊS');
+  /* começa com os 5 maiores; o botão expande até a metade (50%) dos insumos com custo, do mais caro ao mais barato */
+  const metade = Math.ceil(todos.length / 2);
+  const podeExpandir = metade > 5;
+  const qtdMostrar = (finTop50 && podeExpandir) ? metade : Math.min(5, todos.length);
+  todos.slice(0, qtdMostrar).forEach((i, idx) => {
+    const pct = (custoMes(i) / custoMensal * 100).toFixed(1);
+    b3.appendChild(finRow(`${idx+1}. ${i.name} <span style="color:var(--muted)">(${pct}%)</span>`, brl(custoMes(i))));
+  });
+  if(podeExpandir){
+    if(finTop50){
+      const somaMostrada = todos.slice(0, qtdMostrar).reduce((s, i) => s + custoMes(i), 0);
+      const nota = document.createElement('div');
+      nota.className = 'memo-note';
+      nota.textContent = `Mostrando os ${qtdMostrar} insumos mais caros (50% dos ${todos.length} com custo). Juntos, eles somam ${(somaMostrada / custoMensal * 100).toFixed(1)}% do custo mensal.`;
+      b3.appendChild(nota);
+    }
+    const bt = document.createElement('button');
+    bt.className = 'user-act';
+    bt.type = 'button';
+    bt.textContent = finTop50 ? 'VER SÓ OS 5 MAIORES' : `VER OS 50% MAIS CAROS (${metade} INSUMOS)`;
+    bt.onclick = () => {
+      finTop50 = !finTop50;
+      try{ localStorage.setItem('finTop50', finTop50 ? '1' : '0'); }catch(e){}
+      render();
+    };
+    b3.appendChild(bt);
+  }
+  catsEl.appendChild(b3);
+
+  // Orçamento da compra atual
+  const b4 = finBlock('ORÇAMENTO DA COMPRA ATUAL');
+  b4.appendChild(finRow('Lista completa', brl(somar(custoSemana))));
+  b4.appendChild(finRow('Já disponível em casa', brl(somar(i => i.haveQty * i.price))));
+  b4.appendChild(finRow('Falta comprar', brl(somar(custoFalta)), true));
+  b4.appendChild(finRow('Já no carrinho', brl(somar(custoFalta, i => i.inCart))));
+  catsEl.appendChild(b4);
+
+  if(semPreco > 0){
+    const aviso = document.createElement('div');
+    aviso.className = 'memo-note';
+    aviso.textContent = `${semPreco} ${semPreco === 1 ? 'item tem consumo registrado mas ainda não tem preço' : 'itens têm consumo registrado mas ainda não têm preço'}. Os valores acima consideram apenas os itens já precificados.`;
+    catsEl.appendChild(aviso);
+  }
+
+  return { total: custoMensal, semPreco };
+}
+
+/* ===================================================================
+   NOTAS FISCAIS (NFC-e)
+   Lê a nota pelo QR Code (via /api/nota, ver worker.js), guarda no
+   histórico e atualiza SÓ o preço dos itens vinculados.
+   Linhas extras na tabela lista_compras (a lista em si é a linha 'casa'):
+     'nota-<chave de 44 dígitos>' → uma nota do histórico
+     'vinculos'                   → quais itens da nota = quais itens do app
+   =================================================================== */
+/* QR Code normal (5 campos) ou de CONTINGÊNCIA (8 campos: nota emitida com o mercado sem conexão) — ver worker.js */
+const FORMATO_P = /^\d{44}\|\d\|\d\|\d{1,6}\|[0-9A-Fa-f]{40}$/;
+const FORMATO_P_CONTINGENCIA = /^\d{44}\|\d\|\d\|\d{1,2}\|\d{1,12}(\.\d{1,2})?\|[0-9A-Fa-f]{40,64}\|\d{1,6}\|[0-9A-Fa-f]{40}$/;
+const formatoPValido = p => FORMATO_P.test(p) || FORMATO_P_CONTINGENCIA.test(p);
+let notasHist = null;          // notas guardadas (mais recente primeiro); null = ainda não carregou
+let vinculos = null;           // [{ key, itemId, fator, ignorar, nomeNota, un }]
+let notasCarregando = false;
+let notaAtual = null;          // nota lida, em revisão (ainda não guardada)
+let notaMsg = { txt: '', erro: false };
+let notaLink = '';
+let formsNota = {};            // rascunho do formulário de vínculo, por chave de item
+let notasAbertas = {};         // notas do histórico expandidas
+let notaSomarEstoque = true;   // somar o que foi comprado ao estoque de casa ao confirmar a nota
+let notaEmEdicao = false;      // a nota em revisão é uma nota JÁ GUARDADA aberta para editar vínculos
+let soSemVinculo = false;      // na revisão, mostrar só as linhas ainda sem vínculo
+let autoVinculos = {};         // vínculos sugeridos AUTOMATICAMENTE por nome (só valem se a pessoa confirmar a nota)
+let autoRecusados = {};        // linhas em que a pessoa desfez o vínculo automático (não sugerir de novo)
+let notasFalhou = false;       // a carga do histórico/vínculos falhou (mostra "tentar de novo")
+
+function el(tag, cls, txt){
+  const e = document.createElement(tag);
+  if(cls) e.className = cls;
+  if(txt !== undefined) e.textContent = txt;
+  return e;
+}
+function semAcento(s){ return (s || '').normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+function normNome(s){ return semAcento(s).toUpperCase().replace(/\s+/g, ' ').trim(); }
+function fmtData(iso){ const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR'); }
+function fmtQ3(n){ return Math.round(n * 1000) / 1000; }
+function achar(itemId){
+  for(const c of state){ const i = c.items.find(x => x.id === itemId); if(i) return { item: i, cat: c }; }
+  return null;
+}
+
+function normUnNota(u){
+  const s = (u || '').replace(/[^A-Za-z]/g, '').toUpperCase();
+  const mapa = { UN:'un', UND:'un', UNID:'un', UNIDADE:'un', KG:'kg', KGS:'kg', QUILO:'kg', G:'g', GR:'g',
+    L:'L', LT:'L', LTS:'L', LITRO:'L', ML:'ml', PCT:'pct', PC:'pct', PACOTE:'pct', CX:'cx', CAIXA:'cx', DZ:'dz', DUZIA:'dz' };
+  return mapa[s] || 'un';
+}
+
+/* extrai o parâmetro "p" do link do QR Code (ou aceita o próprio "p") */
+function extrairP(texto){
+  const t = (texto || '').trim();
+  if(formatoPValido(t)) return t;
+  let p = null;
+  try{ p = new URL(t).searchParams.get('p'); }catch(e){}
+  if(!p){ const m = t.match(/[?&]p=([^&\s]+)/); if(m){ try{ p = decodeURIComponent(m[1]); }catch(e){ p = m[1]; } } }
+  return p && formatoPValido(p) ? p : null;
+}
+
+/* lê o XML da NFC-e e devolve só o que o app usa */
+function parseNFCe(xml){
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if(doc.getElementsByTagName('parsererror').length) throw new Error('Não consegui ler a nota (formato inesperado).');
+  const t = (pai, tag) => { const e = pai.getElementsByTagName(tag)[0]; return e ? e.textContent.trim() : ''; };
+  const inf = doc.getElementsByTagName('infNFe')[0];
+  if(!inf) throw new Error('A nota não foi encontrada na resposta da SEFAZ.');
+  /* Situação na SEFAZ (cStat do protocolo): 100 = autorizada; 150 = autorizada FORA DO PRAZO
+     (é o que volta para nota emitida em contingência e enviada depois — continua sendo uma nota
+     válida). Só barra o que se sabe ser cancelado/denegado; códigos desconhecidos passam, porque
+     a SEFAZ devolveu os itens da nota. */
+  const codigos = Array.from(doc.getElementsByTagName('protNFe'))
+    .map(p => t(p, 'cStat')).filter(Boolean);
+  const NEGADOS = { '101': 'CANCELADA', '151': 'CANCELADA', '110': 'DENEGADA', '301': 'DENEGADA', '302': 'DENEGADA', '303': 'DENEGADA' };
+  const negado = codigos.find(c => NEGADOS[c]);
+  if(negado) throw new Error('Esta nota está ' + NEGADOS[negado] + ' na SEFAZ (código ' + negado + ') e não pode ser usada.');
+  if(Array.from(doc.getElementsByTagName('tpEvento')).some(e => e.textContent.trim() === '110111')){
+    throw new Error('Esta nota foi CANCELADA na SEFAZ (evento de cancelamento) e não pode ser usada.');
+  }
+  const chave = (inf.getAttribute('Id') || '').replace(/^NFe/, '') || t(doc, 'chNFe');
+  const itens = [];
+  Array.from(inf.getElementsByTagName('det')).forEach(det => {
+    const nome = t(det, 'xProd');
+    const ean = t(det, 'cEAN');
+    const qtd = parseFloat(t(det, 'qCom')) || 0;
+    const vUn = parseFloat(t(det, 'vUnCom')) || 0;
+    const vProd = parseFloat(t(det, 'vProd')) || 0;
+    const desc = parseFloat(t(det, 'vDesc')) || 0;
+    /* preço realmente pago por unidade da nota: o unitário exato; só com desconto na linha recalcula */
+    const pago = (desc > 0 && qtd > 0) ? (vProd - desc) / qtd : vUn;
+    const eanOk = /^\d{8,14}$/.test(ean) && !/^0+$/.test(ean);
+    itens.push({
+      n: parseInt(det.getAttribute('nItem'), 10) || itens.length + 1,
+      nome, ean: eanOk ? ean : '', un: normUnNota(t(det, 'uCom')), qtd, vUn, desc,
+      pago: Math.round(pago * 10000) / 10000,
+      key: eanOk ? 'ean:' + ean : 'nome:' + normNome(nome),
+    });
+  });
+  if(!chave || !itens.length) throw new Error('A nota veio sem itens.');
+  return {
+    chave, emitidaEm: t(inf, 'dhEmi'), mercado: t(inf, 'xNome'), cnpj: t(inf, 'CNPJ'),
+    total: parseFloat(t(inf, 'vNF')) || 0, itens,
+  };
+}
+
+/* ---- vínculos ---- */
+function resolverVinculo(l){
+  if(!vinculos) return null;
+  let v = vinculos.find(x => x.key === l.key);
+  if(!v && l.ean) v = vinculos.find(x => x.key === 'nome:' + normNome(l.nome));
+  if(!v) return null;
+  if(!v.ignorar && !achar(v.itemId)) return null;     // item do app foi apagado: pede o vínculo de novo
+  return v;
+}
+
+const DIM = { kg: ['m', 1000], g: ['m', 1], L: ['v', 1000], ml: ['v', 1] };   // base: g e ml
+/* palpite de "quantas unidades do app cabem em 1 unidade da nota" */
+function palpiteFator(l, appUn){
+  if(l.un === appUn) return 1;
+  if(DIM[l.un] && DIM[appUn] && DIM[l.un][0] === DIM[appUn][0]) return DIM[l.un][1] / DIM[appUn][1];
+  const m = normNome(l.nome).match(/(\d+(?:[.,]\d+)?)\s*(KG|GR|G|LT|L|ML)\b/);
+  if(m && DIM[appUn]){
+    const u = { KG:'kg', G:'g', GR:'g', L:'L', LT:'L', ML:'ml' }[m[2]];
+    if(DIM[u][0] === DIM[appUn][0]){
+      return Math.round(parseFloat(m[1].replace(',', '.')) * DIM[u][1] / DIM[appUn][1] * 10000) / 10000;
+    }
+  }
+  return 1;
+}
+
+/* ---- semelhança entre o nome do item da nota e o do app ---- */
+const PALAVRAS_FRACAS = new Set(['COM', 'SEM', 'PARA', 'TIPO', 'MAIS', 'DOS', 'DAS', 'UND', 'UNID', 'PCT', 'EMB', 'CAIXA', 'PACOTE', 'FRASCO', 'LATA', 'GARRAFA', 'POTE', 'BANDEJA', 'SACO', 'SACHE', 'PRODUTO']);
+/* abreviações comuns de cupom ("CR LEITE" = creme de leite) */
+const ABREVIACOES = { CR: 'CREME', LING: 'LINGUICA', ACHOC: 'ACHOCOLATADO', MARG: 'MARGARINA', DET: 'DETERGENTE', SAB: 'SABAO',
+  AMAC: 'AMACIANTE', DESOD: 'DESODORANTE', BISC: 'BISCOITO', REFRIG: 'REFRIGERANTE', PAP: 'PAPEL', HIG: 'HIGIENICO', EXT: 'EXTRATO' };
+function tokensNome(s){
+  return normNome(s).split(/[^A-Z0-9]+/).map(p => ABREVIACOES[p] || p)
+    .filter(t => t.length >= 3 && !/\d/.test(t) && !PALAVRAS_FRACAS.has(t));
+}
+const singularDe = t => (t.length > 3 && t.endsWith('S')) ? t.slice(0, -1) : t;
+const mesmaPalavra = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)));   // "COND" ~ "CONDENSADO"
+/* coeficiente de Dice: 2·(palavras em comum) ÷ (palavras de um nome + palavras do outro). 1 = mesmos nomes. */
+function similaridadeNomes(nomeApp, nomeNota){
+  const A = tokensNome(nomeApp).map(singularDe), B = tokensNome(nomeNota).map(singularDe);
+  if(!A.length || !B.length) return 0;
+  const livres = B.slice();
+  let m = 0;
+  A.forEach(a => {
+    const k = livres.findIndex(b => mesmaPalavra(a, b));
+    if(k >= 0){ m++; livres.splice(k, 1); }
+  });
+  return (2 * m) / (A.length + B.length);
+}
+const LIMITE_AUTO = 0.6;    // semelhança mínima para vincular sozinho
+const FOLGA_AUTO = 0.15;    // e vantagem mínima sobre o 2º colocado (evita empate/ambiguidade)
+function melhorCorrespondencia(l){
+  let melhor = null, segundo = 0;
+  state.forEach(c => c.items.forEach(i => {
+    const s = similaridadeNomes(i.name, l.nome);
+    if(s <= 0) return;
+    if(!melhor || s > melhor.score){ if(melhor) segundo = Math.max(segundo, melhor.score); melhor = { item: i, score: s }; }
+    else segundo = Math.max(segundo, s);
+  }));
+  return melhor ? { item: melhor.item, score: melhor.score, segundo } : null;
+}
+/* sugere (sem impor) qual item do app parece ser o da nota */
+function sugerirItem(l){
+  const m = melhorCorrespondencia(l);
+  return m && m.score >= 0.3 ? m.item : null;
+}
+/* unidades que se convertem sem ambiguidade (mesma unidade, mesma grandeza, ou embalagem com peso/volume no nome) */
+function unidadesCompativeis(l, appUn){
+  if(l.un === appUn) return true;
+  if(DIM[l.un] && DIM[appUn] && DIM[l.un][0] === DIM[appUn][0]) return true;
+  const m = normNome(l.nome).match(/(\d+(?:[.,]\d+)?)\s*(KG|GR|G|LT|L|ML)\b/);
+  if(m && DIM[appUn]){
+    const u = { KG:'kg', G:'g', GR:'g', L:'L', LT:'L', ML:'ml' }[m[2]];
+    return DIM[u][0] === DIM[appUn][0];
+  }
+  return false;
+}
+/* aviso quando a unidade da nota e a do item do app não são a mesma */
+function avisoUnidades(l, appUn, fator){
+  if(l.un === appUn) return null;
+  const mesmaGrandeza = DIM[l.un] && DIM[appUn] && DIM[l.un][0] === DIM[appUn][0];
+  return mesmaGrandeza
+    ? `⚠ Unidades diferentes: a nota vende em ${l.un} e o item do app é em ${appUn}. O fator ${fmtQ3(fator)} faz a conversão — confira.`
+    : `⚠ Unidades diferentes: a nota vende em ${l.un} e o item do app é em ${appUn}. Confira o fator: quantos ${appUn} existem em 1 ${l.un} da nota.`;
+}
+/* vínculos que o app sugere sozinho para as linhas ainda sem vínculo (só com nome bem parecido e unidade compatível) */
+function calcularAutoVinculos(nota){
+  const out = {};
+  nota.itens.forEach(l => {
+    if(resolverVinculo(l) || autoRecusados[l.key] || out[l.key]) return;
+    const m = melhorCorrespondencia(l);
+    if(!m || m.score < LIMITE_AUTO || m.score - m.segundo < FOLGA_AUTO) return;
+    if(!unidadesCompativeis(l, m.item.unit)) return;      // com unidade ambígua, só sugere (a pessoa decide o fator)
+    out[l.key] = { itemId: m.item.id, fator: palpiteFator(l, m.item.unit), score: m.score };
+  });
+  return out;
+}
+/* vínculo "efetivo" de uma linha da nota em revisão: o gravado, ou o automático ainda não confirmado */
+function vinculoDaLinha(l){
+  const v = resolverVinculo(l);
+  if(v) return v;
+  const a = autoVinculos[l.key];
+  if(a && achar(a.itemId)) return { key: l.key, itemId: a.itemId, fator: a.fator, ignorar: false, auto: true, score: a.score };
+  return null;
+}
+
+/* ---- salvar vínculos sem um apagar o outro ----
+   Bug corrigido (2026-10-19): cada vínculo regravava a lista INTEIRA a partir de uma cópia que
+   ficava velha durante o salvamento; dois vínculos em sequência (ou um "criar item e vincular",
+   que espera o salvamento da lista) faziam o último apagar o anterior — sobravam 2 de 20.
+   Agora cada alteração é uma OPERAÇÃO ("set"/"del" de uma chave), guardada em `opsVinculo` e
+   aplicada, numa fila única, sobre a lista MAIS RECENTE do banco na hora de salvar. A lista
+   mostrada na tela = última lista confirmada (`vinculosBase`) + operações ainda não confirmadas. */
+let vinculosBase = null;       // última lista de vínculos confirmada no banco (null = ainda não carregou)
+let opsVinculo = [];           // [{ tipo:'set'|'del', key, valor? }] ainda não confirmadas no banco
+let filaVinculos = Promise.resolve(true);
+function aplicarOpsVinculo(lista, ops){
+  let out = (lista || []).slice();
+  ops.forEach(op => {
+    out = out.filter(x => x.key !== op.key);
+    if(op.tipo === 'set') out.push(op.valor);
+  });
+  return out;
+}
+function recalcularVinculos(){
+  vinculos = (vinculosBase === null && !opsVinculo.length) ? null : aplicarOpsVinculo(vinculosBase || [], opsVinculo);
+}
+function drenarVinculos(){
+  filaVinculos = filaVinculos.then(async () => {
+    if(!opsVinculo.length) return true;
+    const lote = opsVinculo.slice();
+    try{
+      const { data, error } = await comTimeout(db.from('lista_compras').select('dados').eq('id', 'vinculos').maybeSingle());
+      if(error) throw error;
+      const remoto = data && Array.isArray(data.dados) ? data.dados : [];
+      /* se o banco devolver vazio mas já conhecíamos vínculos, não parte do zero (não apaga os conhecidos) */
+      const partida = (remoto.length === 0 && vinculosBase && vinculosBase.length) ? vinculosBase : remoto;
+      const novo = aplicarOpsVinculo(partida, lote);
+      const r = await comTimeout(db.from('lista_compras').upsert({ id: 'vinculos', dados: novo, atualizado_em: new Date().toISOString() }));
+      if(r.error) throw r.error;
+      opsVinculo = opsVinculo.slice(lote.length);      // alterações feitas durante o salvamento continuam na fila
+      vinculosBase = novo;
+      recalcularVinculos();
+      return true;
+    }catch(e){ return false; }
+  });
+  return filaVinculos;
+}
+function registrarOpVinculo(op){
+  opsVinculo.push(op);
+  recalcularVinculos();            // a tela já passa a mostrar a alteração
+  return drenarVinculos();
+}
+const MSG_VINCULO_NAO_SALVO = 'Vínculo guardado na tela, mas AINDA NÃO salvo no banco (sem conexão?). Ele será reenviado; não feche o app antes disso.';
+
+/* Altera a lista (linha `casa`) partindo da versão MAIS RECENTE do banco, mexendo só no que `fn` mexe —
+   assim nada que foi alterado fora da edição (na outra tela ou pela outra pessoa) é desfeito.
+   `fn(lista)` devolve false se não há nada a gravar. Devolve true se deu certo (ou nada a gravar). */
+async function alterarListaRemota(fn){
+  try{
+    const { data, error } = await comTimeout(db.from('lista_compras').select('dados').eq('id', LISTA_ID).maybeSingle());
+    if(error) throw error;
+    const lista = data && data.dados;
+    if(!Array.isArray(lista) || !lista.length) return false;     // nunca grava a partir de uma lista vazia
+    migrar(lista);
+    if(fn(lista) === false) return true;
+    ultimoEnvio = Date.now();
+    const r = await comTimeout(db.from('lista_compras').upsert({ id: LISTA_ID, dados: lista, atualizado_em: new Date().toISOString() }));
+    if(r.error) throw r.error;
+    state = lista; baseInCart = mapaInCart(state); salvarCache();
+    aviso('sincronizado');
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ---- edição de uma nota já guardada: salva item por item ----
+   Cada "VINCULAR"/"OK, MANTER" grava, na hora, o vínculo + o preço e o estoque SÓ daquele item,
+   sobre a lista mais recente do banco (pedido do usuário, 2026-10-19: nada de "salvar tudo no fim",
+   que desfazia o que fosse alterado por fora entre uma edição e outra). Fila única: cliques
+   rápidos não se atropelam. */
+let filaAplicar = Promise.resolve();
+function aplicarLinhaEdicao(nota, l, v){
+  filaAplicar = filaAplicar.then(() => aplicarLinhaEdicaoAgora(nota, l, v)).catch(() => ({ ok: false }));
+  return filaAplicar;
+}
+async function aplicarLinhaEdicaoAgora(nota, l, v){
+  if(v.ignorar) return { ok: true, txt: 'Item ignorado: vínculo salvo (preço e estoque não mudam).' };
+  const idNota = 'nota-' + nota.chave;
+  let registro;
+  try{
+    const { data, error } = await comTimeout(db.from('lista_compras').select('dados').eq('id', idNota).maybeSingle());
+    if(error) throw error;
+    registro = data && data.dados;
+  }catch(e){ return { ok: false }; }
+  if(!registro || !Array.isArray(registro.itens)) return { ok: false };
+
+  const jaAplicadas = registro.estoqueLinhas || [];
+  const jaSomada = jaAplicadas.includes(l.n);
+  const soma = (notaSomarEstoque && !jaSomada) ? Math.round(l.qtd * v.fator * 1000) / 1000 : 0;
+  const p = planejarPrecos(nota, true).find(x => x.item.id === v.itemId);
+  const preco = p && !p.pular && p.novo > 0 ? p.novo : 0;
+
+  /* 1º a nota (quais linhas já somaram), depois a lista; se a lista falhar, desfaz a nota */
+  if(soma > 0){
+    const novo = Object.assign({}, registro, { estoqueLinhas: jaAplicadas.concat([l.n]), editadaEm: new Date().toISOString() });
+    const r = await db.from('lista_compras').upsert({ id: idNota, dados: novo, atualizado_em: new Date().toISOString() });
+    if(r.error) return { ok: false };
+  }
+  let nomeItem = '', precoAntes = 0, estoqueAntes = 0, estoqueDepois = 0, mudouPreco = false;
+  const ok = await alterarListaRemota(lista => {
+    let item = null;
+    lista.forEach(c => c.items.forEach(i => { if(i.id === v.itemId) item = i; }));
+    if(!item) return false;
+    nomeItem = item.name; precoAntes = item.price; estoqueAntes = item.haveQty;
+    let mudou = false;
+    if(preco > 0 && preco !== item.price){ item.price = preco; mudouPreco = true; mudou = true; }
+    if(soma > 0){ item.haveQty = Math.round((item.haveQty + soma) * 1000) / 1000; item.inCart = false; mudou = true; }
+    estoqueDepois = item.haveQty;
+    return mudou;
+  });
+  if(!ok){
+    if(soma > 0) try{ await db.from('lista_compras').upsert({ id: idNota, dados: registro, atualizado_em: new Date().toISOString() }); }catch(e){}
+    return { ok: false };
+  }
+  if(soma > 0){
+    const i = (notasHist || []).findIndex(n => n.chave === nota.chave);
+    if(i >= 0) notasHist[i] = Object.assign({}, notasHist[i], { estoqueLinhas: jaAplicadas.concat([l.n]) });
+  }
+  const partes = ['Vínculo salvo.'];
+  if(mudouPreco) partes.push(`Preço de ${nomeItem}: ${precoAntes ? brl(precoAntes) : 'sem preço'} → ${brl(preco)}.`);
+  if(soma > 0) partes.push(`Estoque de ${nomeItem}: ${fmtQ3(estoqueAntes)} → ${fmtQ3(estoqueDepois)}.`);
+  else if(jaSomada && notaSomarEstoque) partes.push('O estoque desta linha já tinha sido somado antes (não soma de novo).');
+  return { ok: true, txt: partes.join(' ') };
+}
+
+async function vincular(l, itemId, fator, ignorar){
+  const v = { key: l.key, itemId: ignorar ? null : itemId, fator: ignorar ? 1 : fator, ignorar: !!ignorar, nomeNota: l.nome, un: l.un };
+  const nota = notaAtual, emEdicao = notaEmEdicao;
+  delete formsNota[l.key];
+  delete autoVinculos[l.key];
+  notaMsg = { txt: '', erro: false };
+  const salvando = registrarOpVinculo({ tipo: 'set', key: l.key, valor: v });
+  render();
+  const salvou = await salvando;
+  if(!salvou) notaMsg = { txt: MSG_VINCULO_NAO_SALVO, erro: true };
+  else if(notaMsg.erro && notaMsg.txt === MSG_VINCULO_NAO_SALVO) notaMsg = { txt: '', erro: false };
+  if(salvou && emEdicao && nota){
+    const r = await aplicarLinhaEdicao(nota, l, v);
+    notaMsg = r.ok ? { txt: r.txt, erro: false }
+      : { txt: 'O vínculo foi salvo, mas não deu para atualizar o preço/estoque deste item (sem conexão?). A lista não foi alterada. Toque em EDITAR VÍNCULO e depois VINCULAR para tentar de novo.', erro: true };
+  }
+  render();
+}
+
+async function removerVinculo(key){
+  const salvando = registrarOpVinculo({ tipo: 'del', key });
+  render();
+  if(!(await salvando)) notaMsg = { txt: MSG_VINCULO_NAO_SALVO, erro: true };
+  render();
+}
+
+/* ---- preços ---- */
+/* o que mudaria no preço de cada item vinculado, pelo que foi pago nesta nota */
+function planejarPrecos(nota, soGravados){
+  /* Se duas (ou mais) linhas da nota apontam para o MESMO item do app, vale o preço do mais caro
+     (pedido do usuário, 2026-10-19). Preço por unidade do app = preço pago ÷ fator.
+     soGravados: ignora os vínculos automáticos ainda não confirmados (usado na edição, que salva item por item). */
+  const acc = {};
+  nota.itens.forEach(l => {
+    const v = soGravados ? resolverVinculo(l) : vinculoDaLinha(l);
+    if(!v || v.ignorar || !(v.fator > 0)) return;
+    const f = achar(v.itemId);
+    if(!f) return;
+    const a = acc[v.itemId] || (acc[v.itemId] = { item: f.item, max: 0, linhas: 0 });
+    a.max = Math.max(a.max, l.pago / v.fator);
+    a.linhas++;
+  });
+  const outras = (notasHist || []).filter(n => n.chave !== nota.chave);
+  const quando = iso => new Date(iso).getTime() || 0;
+  return Object.keys(acc).map(id => {
+    const a = acc[id];
+    const novo = Math.round(a.max * 100) / 100;
+    const datas = outras
+      .filter(n => n.itens.some(x => { const v = resolverVinculo(x); return v && !v.ignorar && v.itemId === id; }))
+      .map(n => quando(n.emitidaEm));
+    const maisRecente = datas.length ? Math.max.apply(null, datas) : 0;
+    const pular = !!(maisRecente && quando(nota.emitidaEm) < maisRecente);   // nota mais velha que uma já guardada
+    return { item: a.item, antigo: a.item.price, novo, pular, linhas: a.linhas };
+  });
+}
+
+/* o que cada item vinculado ganharia no estoque de casa com esta nota.
+   `jaAplicadas` = linhas (nItem) desta nota que já foram somadas antes — nunca soma duas vezes. */
+function planejarEstoque(nota, jaAplicadas){
+  const acc = {};
+  nota.itens.forEach(l => {
+    if(jaAplicadas.includes(l.n)) return;
+    const v = vinculoDaLinha(l);
+    if(!v || v.ignorar) return;
+    const f = achar(v.itemId);
+    if(!f) return;
+    const a = acc[v.itemId] || (acc[v.itemId] = { item: f.item, qtd: 0, linhas: [] });
+    a.qtd += l.qtd * v.fator;
+    a.linhas.push(l.n);
+  });
+  return Object.keys(acc).map(id => ({ item: acc[id].item, soma: Math.round(acc[id].qtd * 1000) / 1000, linhas: acc[id].linhas }));
+}
+
+async function confirmarNota(){
+  const nota = notaAtual;
+  if(!nota) return;
+  /* os vínculos automáticos (por nome) que a pessoa deixou valer viram vínculos de verdade agora */
+  nota.itens.forEach(l => {
+    const a = autoVinculos[l.key];
+    if(a && !resolverVinculo(l) && achar(a.itemId)){
+      opsVinculo.push({ tipo: 'set', key: l.key, valor: { key: l.key, itemId: a.itemId, fator: a.fator, ignorar: false, nomeNota: l.nome, un: l.un, auto: true } });
+    }
+  });
+  recalcularVinculos();
+  /* nada de confirmar com vínculo ainda não salvo: a nota guardada ficaria "sem vínculo" */
+  if(opsVinculo.length && !(await drenarVinculos())){
+    notaMsg = { txt: 'Há vínculos que ainda não foram salvos no banco (sem conexão?). Nada foi confirmado — tente de novo.', erro: true };
+    render(); return;
+  }
+  autoVinculos = {};
+  const plano = planejarPrecos(nota);
+  const anterior = (notasHist || []).find(n => n.chave === nota.chave) || null;
+  const jaAplicadas = (anterior && anterior.estoqueLinhas) || [];
+  const planoEstoque = notaSomarEstoque ? planejarEstoque(nota, jaAplicadas) : [];
+  const novasLinhas = [].concat.apply([], planoEstoque.map(p => p.linhas));
+  const registro = {
+    chave: nota.chave, emitidaEm: nota.emitidaEm, mercado: nota.mercado, cnpj: nota.cnpj, total: nota.total,
+    importadaEm: anterior ? anterior.importadaEm : new Date().toISOString(),
+    importadaPor: anterior ? anterior.importadaPor : usuarioAtual,
+    itens: nota.itens,
+    estoqueLinhas: jaAplicadas.concat(novasLinhas),
+  };
+  if(anterior) registro.editadaEm = new Date().toISOString();
+  /* 1º guarda a nota no histórico; só se der certo mexe nos preços/estoque */
+  const { error } = await db.from('lista_compras').upsert({ id: 'nota-' + nota.chave, dados: registro, atualizado_em: new Date().toISOString() });
+  if(error){
+    notaMsg = { txt: 'Não foi possível guardar a nota. Nada foi alterado. Verifique a conexão e tente de novo.', erro: true };
+    render(); return;
+  }
+
+  /* guarda como estava, para desfazer se o envio da lista falhar */
+  const antes = [];
+  const lembrar = item => { if(!antes.some(a => a.item === item)) antes.push({ item, price: item.price, haveQty: item.haveQty, inCart: item.inCart }); };
+  let n = 0, pulados = 0;
+  plano.forEach(p => {
+    if(p.pular){ pulados++; return; }
+    if(p.novo > 0 && p.novo !== p.antigo){ lembrar(p.item); p.item.price = p.novo; n++; }
+  });
+  planoEstoque.forEach(p => {
+    lembrar(p.item);
+    p.item.haveQty = Math.round((p.item.haveQty + p.soma) * 1000) / 1000;
+    p.item.inCart = false;          // o item foi comprado: a marcação do carrinho cumpriu o papel
+  });
+  if(antes.length && !(await enviar())){
+    antes.forEach(a => { a.item.price = a.price; a.item.haveQty = a.haveQty; a.item.inCart = a.inCart; });
+    try{
+      if(anterior) await db.from('lista_compras').upsert({ id: 'nota-' + nota.chave, dados: anterior, atualizado_em: new Date().toISOString() });
+      else await db.from('lista_compras').delete().eq('id', 'nota-' + nota.chave);
+    }catch(e){}
+    notaMsg = { txt: 'Não foi possível salvar as alterações na lista. Nada foi alterado. Verifique a conexão e tente de novo.', erro: true };
+    render(); return;
+  }
+
+  notasHist = (notasHist || []).filter(x => x.chave !== nota.chave).concat([registro])
+    .sort((a, b) => new Date(b.emitidaEm) - new Date(a.emitidaEm));
+  notaAtual = null; notaEmEdicao = false; autoVinculos = {}; autoRecusados = {};
+  notaMsg = { txt: 'Nota guardada no histórico. ' + n + (n === 1 ? ' preço atualizado' : ' preços atualizados')
+    + (pulados ? ' (' + pulados + ' mantido(s): já existe compra mais recente desse item)' : '')
+    + (notaSomarEstoque ? ' · estoque de casa somado em ' + planoEstoque.length + (planoEstoque.length === 1 ? ' item.' : ' itens.') : ' · estoque de casa não alterado.'), erro: false };
+  render();
+}
+
+/* ---- carregar / ler ---- */
+let cargaNotas = null;
+/* Carrega o histórico e os vínculos. Se falhar, NÃO finge que não há vínculos (antes a lista ficava
+   vazia e tudo aparecia "sem vínculo"): marca a falha e oferece "tentar de novo". */
+function carregarNotas(){
+  if(cargaNotas) return cargaNotas;
+  notasCarregando = true; notasFalhou = false;
+  cargaNotas = (async () => {
+    try{
+      const [rn, rv] = await Promise.all([
+        comTimeout(db.from('lista_compras').select('id, dados').like('id', 'nota-%')),
+        comTimeout(db.from('lista_compras').select('dados').eq('id', 'vinculos').maybeSingle()),
+      ]);
+      if(rn.error || rv.error) throw (rn.error || rv.error);
+      notasHist = (rn.data || []).map(r => r.dados).filter(d => d && d.chave && Array.isArray(d.itens))
+        .sort((a, b) => new Date(b.emitidaEm) - new Date(a.emitidaEm));
+      vinculosBase = rv.data && Array.isArray(rv.data.dados) ? rv.data.dados : [];
+      recalcularVinculos();
+    }catch(e){
+      notasHist = notasHist || [];
+      notasFalhou = true;
+      notaMsg = { txt: 'Não foi possível carregar o histórico e os vínculos. Verifique a conexão e toque em "TENTAR DE NOVO".', erro: true };
+    }
+    notasCarregando = false;
+    cargaNotas = null;
+    render();
+  })();
+  return cargaNotas;
+}
+
+async function lerNota(p){
+  notaPendente = null; notaMsg = { txt: 'Preparando...', erro: false };
+  notaAtual = null; notaEmEdicao = false; autoVinculos = {}; autoRecusados = {};
+  notaExcluida = null;      // ler uma nota nova encerra a chance de desfazer a exclusão anterior
+  render();
+  try{
+    /* os vínculos precisam estar carregados antes de mostrar a nota — senão tudo apareceria "sem vínculo" */
+    if(vinculosBase === null){ await carregarNotas(); }
+    if(vinculosBase === null) throw new Error('Não foi possível carregar os seus vínculos. Verifique a conexão e tente de novo.');
+    notaPendente = p;
+    notaMsg = { txt: '', erro: false };
+  }catch(e){
+    notaMsg = { txt: (e && e.message) || 'Erro ao ler a nota.', erro: true };
+  }
+  render();
+}
+
+/* abre uma nota JÁ GUARDADA para editar os vínculos (e, ao confirmar, aplicar preço/estoque só do que é novo) */
+function abrirEdicaoNota(n){
+  notaAtual = JSON.parse(JSON.stringify(n));
+  notaEmEdicao = true; formsNota = {}; autoRecusados = {};
+  soSemVinculo = true;
+  autoVinculos = calcularAutoVinculos(notaAtual);
+  notaMsg = { txt: '', erro: false };
+  render();
+  const alvo = document.getElementById('blocoNotaAtual');
+  if(alvo) alvo.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+function acaoLer(){
+  const p = extrairP(notaLink);
+  if(!p){
+    /* só a chave de acesso (44 dígitos, com ou sem espaços) não basta: a consulta por chave na SEFAZ exige captcha */
+    const soChave = (notaLink || '').replace(/\s/g, '');
+    notaMsg = { txt: /^\d{44}$/.test(soChave)
+      ? 'Só a chave de acesso não basta: a SEFAZ exige o QR Code (ou o captcha do site dela, que o app não consegue resolver). Escaneie o QR Code do cupom ou cole o link completo que ele abre.'
+      : 'Não encontrei o código da nota nesse texto. Cole o link completo que abre ao ler o QR Code do cupom.', erro: true };
+    render(); return;
+  }
+  lerNota(p);
+}
+
+/* ---- leitura da nota em dois passos ----
+   O leitor (LEITOR) não aceita ser chamado por outro endereço, então ele abre numa aba à parte e
+   mostra o conteúdo da nota; a pessoa copia tudo e cola aqui (ou escolhe o arquivo baixado). */
+const LEITOR = 'https://lista-de-compras.lucasgoncalves994.workers.dev/api/nota?p=';
+let notaPendente = null;       // código "p" da nota que falta colar
+function limparXmlColado(txt){
+  const t = (txt || '').replace(/\u00a0/g, ' ');
+  const i = t.indexOf('<'), f = t.lastIndexOf('>');
+  /* ao copiar da tela, o navegador entrega "&" solto, que é inválido em XML */
+  return i < 0 || f < i ? '' : t.slice(i, f + 1).replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
+}
+function receberNotaColada(txt){
+  if(!txt || !txt.trim()) return;
+  try{
+    let erroLeitor = '';
+    try{ erroLeitor = JSON.parse(txt).erro || ''; }catch(e){}
+    if(erroLeitor) throw new Error(erroLeitor);
+    const xml = limparXmlColado(txt);
+    if(!xml) throw new Error('Esse texto não é o conteúdo da nota. Abra a nota, selecione tudo, copie e cole aqui.');
+    const n = parseNFCe(xml);
+    if(notaPendente && n.chave !== notaPendente.slice(0, 44)) throw new Error('O conteúdo colado é de outra nota. Abra a nota pelo botão do passo 1 e copie de novo.');
+    notaAtual = n; notaPendente = null;
+    formsNota = {}; soSemVinculo = false;
+    autoVinculos = calcularAutoVinculos(notaAtual);
+    notaMsg = { txt: '', erro: false };
+  }catch(e){ notaMsg = { txt: (e && e.message) || 'Erro ao ler a nota.', erro: true }; }
+  render();
+}
+function blocoColarNota(){
+  const c = el('div');
+  c.appendChild(el('p', 'sheet-help', '1. Abra a nota. 2. Na página que abrir, selecione tudo e copie. 3. Volte e cole no campo abaixo.'));
+  const abrir = el('a', 'user-act', '1. ABRIR A NOTA');
+  abrir.href = LEITOR + encodeURIComponent(notaPendente); abrir.target = '_blank'; abrir.rel = 'noopener';
+  abrir.style.cssText = 'display:inline-block; text-decoration:none; padding:12px 14px; margin-bottom:10px';
+  c.appendChild(abrir);
+  const ta = el('textarea', 'backup-text');
+  ta.id = 'notaColada'; ta.placeholder = '3. cole aqui o conteúdo da nota'; ta.spellcheck = false;
+  ta.setAttribute('aria-label', 'Conteúdo da nota'); ta.style.height = '90px';
+  ta.addEventListener('input', () => { if(ta.value.length > 40) receberNotaColada(ta.value); });
+  c.appendChild(ta);
+  const rot = el('label', 'sheet-help', 'Se a nota for baixada como arquivo, escolha-o aqui: ');
+  rot.style.display = 'block';
+  const arq = el('input'); arq.type = 'file'; arq.id = 'notaArquivo';
+  arq.onchange = async () => { if(arq.files[0]) receberNotaColada(await arq.files[0].text()); };
+  rot.appendChild(arq); c.appendChild(rot);
+  const can = el('button', 'user-act', 'CANCELAR');
+  can.onclick = () => { notaPendente = null; notaMsg = { txt: '', erro: false }; render(); };
+  c.appendChild(can);
+  return c;
+}
+
+/* ---- câmera (leitura do QR Code) ---- */
+let scanStream = null, scanAtivo = false;
+function fecharScan(){
+  scanAtivo = false;
+  if(scanStream){ scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+  document.getElementById('scanOverlay').classList.remove('open');
+}
+async function abrirScan(){
+  const vid = document.getElementById('scanVideo');
+  const msg = document.getElementById('scanMsg');
+  msg.textContent = '';
+  document.getElementById('scanOverlay').classList.add('open');
+  try{
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    vid.srcObject = scanStream;
+    await vid.play();
+  }catch(e){
+    msg.textContent = 'A câmera não abre aqui dentro. Leia o QR Code com a câmera do celular, copie o link e cole no campo (ou abra o app pelo Chrome).';
+    return;
+  }
+  const det = new BarcodeDetector({ formats: ['qr_code'] });
+  scanAtivo = true;
+  const ciclo = async () => {
+    if(!scanAtivo) return;
+    try{
+      const codes = await det.detect(vid);
+      if(codes.length){
+        const p = extrairP(codes[0].rawValue);
+        if(p){ fecharScan(); notaLink = codes[0].rawValue; lerNota(p); return; }
+        msg.textContent = 'Esse QR Code não parece ser de uma nota fiscal de Pernambuco.';
+      }
+    }catch(e){}
+    setTimeout(ciclo, 250);
+  };
+  ciclo();
+}
+document.getElementById('scanClose').onclick = fecharScan;
+document.getElementById('scanBackdrop').onclick = fecharScan;
+
+/* ---- tela ---- */
+function blocoNotas(codigo, titulo){
+  const b = el('div', 'category');
+  const l = el('div', 'category-label');
+  l.innerHTML = `<span class="code">${codigo}</span> ${titulo}<span class="divider"></span>`;
+  b.appendChild(l);
+  return b;
+}
+
+/* ---- criar um item novo a partir de uma linha da nota ---- */
+/* nome sugerido: o da nota sem os tamanhos ("50G", "1KG") e em minúsculas — a pessoa ajusta */
+function nomeSugerido(nome){
+  const partes = (nome || '').trim().split(/\s+/).filter(p => p && !/^(\d+([.,]\d+)?)?(KG|G|GR|L|LT|ML|UN|UND|UNID)$/i.test(p));
+  const s = (partes.join(' ') || (nome || '').trim()).toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function rascunhoNovo(l){
+  const sug = sugerirItem(l);
+  const achado = sug ? achar(sug.id) : null;
+  const cat = achado ? achado.cat : state[0];
+  const unit = UNITS.includes(l.un) ? l.un : 'un';
+  return { nome: nomeSugerido(l.nome), catId: cat ? cat.id : '', unit, fator: String(palpiteFator(l, unit)), consumo: '' };
+}
+function nomeJaExiste(nome){
+  const n = normNome(nome);
+  return state.some(c => c.items.some(i => normNome(i.name) === n));
+}
+
+async function criarItemEVincular(l, d){
+  const nome = d.nome.trim();
+  const cat = state.find(c => c.id === d.catId);
+  const fator = parseFloat(String(d.fator).replace(',', '.'));
+  const consumo = String(d.consumo).trim() === '' ? 0 : parseFloat(String(d.consumo).replace(',', '.'));
+  if(!nome || !cat || !UNITS.includes(d.unit) || !(fator > 0) || !(consumo >= 0) || nomeJaExiste(nome)) return;
+  const item = { id: uid(), name: nome, unit: d.unit, haveQty: 0, weekQty: consumo, price: 0, inCart: false, custom: true };
+  /* o item precisa estar salvo ANTES de o vínculo apontar para ele — e é acrescentado à lista MAIS RECENTE
+     do banco (não regrava a cópia da tela, que poderia desfazer algo alterado por fora) */
+  const criou = await alterarListaRemota(lista => {
+    const c = lista.find(x => x.id === d.catId) || lista[0];
+    c.items.push(item);
+  });
+  if(!criou){
+    notaMsg = { txt: 'Não foi possível criar o item. Nada foi alterado. Verifique a conexão e tente de novo.', erro: true };
+    render(); return;
+  }
+  await vincular(l, item.id, fator, false);
+}
+
+function formularioCriar(l, rasc){
+  const d = rasc.novo;
+  const caixa = el('div', 'nota-form');
+  caixa.appendChild(el('div', 'nota-sub', 'NOVO ITEM NA SUA LISTA — o preço e o estoque desta nota serão aplicados a ele:'));
+
+  const campo = (rotulo, controle) => { caixa.appendChild(el('div', 'nota-sub', rotulo)); caixa.appendChild(controle); };
+
+  const nome = el('input', 'user-input');
+  nome.type = 'text'; nome.value = d.nome; nome.style.cssText = 'width:100%; flex:none';
+  nome.setAttribute('aria-label', 'Nome do novo item');
+  nome.onchange = () => { d.nome = nome.value; render(); };
+  campo('Nome do item', nome);
+
+  const cat = el('select', 'nota-select');
+  cat.setAttribute('aria-label', 'Categoria do novo item');
+  state.forEach(c => cat.appendChild(new Option(c.label, c.id)));
+  cat.value = d.catId;
+  cat.onchange = () => { d.catId = cat.value; render(); };
+  campo('Categoria', cat);
+
+  const un = el('select', 'nota-select');
+  un.setAttribute('aria-label', 'Unidade do novo item');
+  UNITS.forEach(u => un.appendChild(new Option(u, u)));
+  un.value = d.unit;
+  un.onchange = () => { d.unit = un.value; d.fator = String(palpiteFator(l, d.unit)); render(); };
+  campo('Unidade de medida do item no app', un);
+
+  const linha = el('div', 'nota-row');
+  linha.appendChild(el('span', 'nota-sub', `1 ${l.un} da nota =`));
+  const fat = el('input', 'user-input');
+  fat.type = 'text'; fat.inputMode = 'decimal'; fat.style.cssText = 'flex:0 0 90px; min-width:70px';
+  fat.value = d.fator;
+  fat.setAttribute('aria-label', 'Quantas unidades do app em 1 unidade da nota');
+  fat.onchange = () => { d.fator = fat.value; render(); };
+  linha.appendChild(fat);
+  linha.appendChild(el('span', 'nota-sub', d.unit + ' do app'));
+  caixa.appendChild(linha);
+  const fator = parseFloat(String(d.fator).replace(',', '.'));
+  const fatorOk = isFinite(fator) && fator > 0;
+  caixa.appendChild(el('div', 'nota-sub', fatorOk
+    ? `${brl(l.pago)} ÷ ${fmtQ3(fator)} = ${brl(l.pago / fator)} por ${d.unit}`
+    : 'Informe um número maior que zero.'));
+  const avCriar = avisoUnidades(l, d.unit, fatorOk ? fator : 1);
+  if(avCriar) caixa.appendChild(el('div', 'nota-aviso', avCriar));
+
+  const cons = el('input', 'user-input');
+  cons.type = 'text'; cons.inputMode = 'decimal'; cons.placeholder = '0'; cons.value = d.consumo; cons.style.cssText = 'flex:0 0 90px; min-width:70px';
+  cons.setAttribute('aria-label', 'Consumo por semana (opcional)');
+  cons.onchange = () => { d.consumo = cons.value; render(); };
+  const linhaCons = el('div', 'nota-row');
+  linhaCons.appendChild(cons);
+  linhaCons.appendChild(el('span', 'nota-sub', d.unit + ' por semana (opcional — pode deixar vazio)'));
+  campo('Consumo semanal', linhaCons);
+
+  const consumo = String(d.consumo).trim() === '' ? 0 : parseFloat(String(d.consumo).replace(',', '.'));
+  const consumoOk = isFinite(consumo) && consumo >= 0;
+  const nomeVazio = !d.nome.trim();
+  const duplicado = !nomeVazio && nomeJaExiste(d.nome);
+  if(nomeVazio) caixa.appendChild(el('div', 'nota-sub', 'Informe o nome do item.'));
+  if(duplicado) caixa.appendChild(el('div', 'nota-sub', 'Já existe um item com esse nome. Cancele e escolha-o na lista para vincular.'));
+  if(!consumoOk) caixa.appendChild(el('div', 'nota-sub', 'O consumo semanal precisa ser um número (ou ficar vazio).'));
+
+  const botoes = el('div', 'nota-row');
+  const ok = el('button', 'user-act', 'CRIAR E VINCULAR');
+  ok.disabled = nomeVazio || duplicado || !fatorOk || !consumoOk;
+  if(ok.disabled) ok.style.opacity = '0.45';
+  ok.onclick = () => { ok.disabled = true; criarItemEVincular(l, d); };
+  botoes.appendChild(ok);
+  const volta = el('button', 'user-act', 'VOLTAR');
+  volta.onclick = () => { delete rasc.novo; render(); };
+  botoes.appendChild(volta);
+  caixa.appendChild(botoes);
+  return caixa;
+}
+
+/* troca a unidade de um item do app durante o vínculo; grava na hora, sobre a lista mais recente do banco */
+async function trocarUnidadeItem(l, rasc, itemId, un){
+  let nome = '', antes = '';
+  const ok = UNITS.includes(un) && await alterarListaRemota(lista => {
+    let item = null;
+    lista.forEach(c => c.items.forEach(i => { if(i.id === itemId) item = i; }));
+    if(!item || item.unit === un) return false;
+    nome = item.name; antes = item.unit; item.unit = un;
+  });
+  if(ok){
+    rasc.novaUn = undefined;
+    rasc.fator = String(palpiteFator(l, un));       // refaz o palpite do fator para a unidade nova
+    notaMsg = { txt: nome ? `Unidade de ${nome}: ${antes} → ${un}. Confira o fator abaixo.` : '', erro: false };
+  }else{
+    notaMsg = { txt: 'Não foi possível trocar a unidade (sem conexão?). Nada foi alterado.', erro: true };
+  }
+  render();
+}
+
+function formularioVinculo(l, editando){
+  const caixa = el('div', 'nota-form');
+  const rasc = formsNota[l.key] || (formsNota[l.key] = {});
+  if(rasc.itemId === undefined){
+    const atual = editando ? resolverVinculo(l) : null;
+    if(atual && !atual.ignorar){ rasc.itemId = atual.itemId; rasc.fator = String(atual.fator); }
+    else { rasc.itemId = ''; rasc.fator = '1'; }
+  }
+  if(rasc.novo) return formularioCriar(l, rasc);
+
+  /* pesquisa: digitar parte do nome filtra a lista de baixo (sem acento, sem diferenciar maiúscula) */
+  const busca = el('input', 'user-input');
+  busca.type = 'search'; busca.placeholder = '🔍 pesquisar item do app...'; busca.value = rasc.busca || '';
+  busca.spellcheck = false; busca.style.cssText = 'width:100%; flex:none; margin-bottom:6px';
+  busca.setAttribute('aria-label', 'Pesquisar o item do app para ' + l.nome);
+  caixa.appendChild(busca);
+  const contagem = el('div', 'nota-sub');
+  const sel = el('select', 'nota-select');
+  sel.setAttribute('aria-label', 'Item do app para ' + l.nome);
+  const preencher = () => {
+    const termos = normNome(rasc.busca || '').split(' ').filter(Boolean);
+    const casa = i => { const n = normNome(i.name); return termos.every(t => n.includes(t)); };
+    sel.innerHTML = '';
+    sel.appendChild(new Option('— escolher o item do app —', ''));
+    let achados = 0;
+    state.forEach(c => {
+      const itens = c.items.filter(casa);
+      if(!itens.length) return;
+      const g = document.createElement('optgroup');
+      g.label = c.label;
+      itens.forEach(i => { g.appendChild(new Option(i.name + ' (' + i.unit + ')', i.id)); achados++; });
+      sel.appendChild(g);
+    });
+    /* o item já escolhido continua na lista mesmo que a pesquisa não o inclua */
+    const atual = achar(rasc.itemId);
+    if(atual && !casa(atual.item)) sel.appendChild(new Option('✔ ' + atual.item.name + ' (' + atual.item.unit + ')', atual.item.id));
+    sel.value = rasc.itemId;
+    contagem.textContent = termos.length ? (achados ? `${achados} ${achados === 1 ? 'item encontrado' : 'itens encontrados'}` : 'Nenhum item com esse nome. Tente outra palavra.') : '';
+    contagem.style.display = termos.length ? '' : 'none';
+  };
+  busca.addEventListener('input', () => { rasc.busca = busca.value; preencher(); });
+  preencher();
+  sel.onchange = () => {
+    rasc.itemId = sel.value;
+    const f = achar(sel.value);
+    rasc.fator = f ? String(palpiteFator(l, f.item.unit)) : '1';
+    rasc.novaUn = undefined;
+    render();
+  };
+  caixa.appendChild(contagem);
+  caixa.appendChild(sel);
+
+  /* sugestão só como atalho — nunca escolhida sozinha */
+  const sug = rasc.itemId ? null : sugerirItem(l);
+  if(sug){
+    const bt = el('button', 'link-btn', `Sugestão: ${sug.name} (${sug.unit}) — usar` + (l.un !== sug.unit ? ' ⚠ unidades diferentes' : ''));
+    bt.type = 'button';
+    bt.style.cssText = 'margin:0; text-align:left';
+    bt.onclick = () => { rasc.itemId = sug.id; rasc.fator = String(palpiteFator(l, sug.unit)); render(); };
+    caixa.appendChild(bt);
+  }
+
+  const f = achar(rasc.itemId);
+  const fator = parseFloat(String(rasc.fator).replace(',', '.'));
+  const fatorOk = isFinite(fator) && fator > 0;
+  if(f){
+    /* trocar a unidade do item do app sem sair da edição (é a mesma troca da aba "consumo da semana":
+       só muda a unidade; quantidades e preço já cadastrados não são convertidos) */
+    const linhaUn = el('div', 'nota-row');
+    linhaUn.appendChild(el('span', 'nota-sub', 'Unidade do item no app:'));
+    const selUn = el('select', 'nota-select');
+    selUn.style.cssText = 'flex:0 0 auto; width:auto; min-width:90px';
+    selUn.setAttribute('aria-label', 'Unidade de medida de ' + f.item.name + ' no app');
+    UNITS.forEach(u => selUn.appendChild(new Option(u, u)));
+    selUn.value = rasc.novaUn || f.item.unit;
+    selUn.onchange = () => { rasc.novaUn = selUn.value; render(); };
+    linhaUn.appendChild(selUn);
+    if(rasc.novaUn && rasc.novaUn !== f.item.unit){
+      const sv = el('button', 'user-act', 'SALVAR UNIDADE');
+      sv.onclick = () => { sv.disabled = true; trocarUnidadeItem(l, rasc, f.item.id, rasc.novaUn); };
+      linhaUn.appendChild(sv);
+    }
+    caixa.appendChild(linhaUn);
+    if(rasc.novaUn && rasc.novaUn !== f.item.unit){
+      const outros = (vinculos || []).filter(x => x.itemId === f.item.id && x.key !== l.key).length;
+      caixa.appendChild(el('div', 'nota-sub', `Vai mudar de ${f.item.unit} para ${rasc.novaUn} em todo o app. As quantidades e o preço já cadastrados NÃO são convertidos — confira-os depois.`
+        + (outros ? ` Este item tem ${outros} outro(s) vínculo(s) com fator calculado na unidade antiga: confira-os também.` : '')));
+    }
+    const linha = el('div', 'nota-row');
+    linha.appendChild(el('span', 'nota-sub', `1 ${l.un} da nota =`));
+    const inp = el('input', 'user-input');
+    inp.type = 'text'; inp.inputMode = 'decimal'; inp.style.cssText = 'flex:0 0 90px; min-width:70px';
+    inp.value = rasc.fator;
+    inp.setAttribute('aria-label', 'Quantas unidades do app em 1 unidade da nota');
+    inp.onchange = () => { rasc.fator = inp.value; render(); };
+    linha.appendChild(inp);
+    linha.appendChild(el('span', 'nota-sub', f.item.unit + ' do app'));
+    caixa.appendChild(linha);
+    caixa.appendChild(el('div', 'nota-sub', fatorOk
+      ? `${brl(l.pago)} ÷ ${fmtQ3(fator)} = ${brl(l.pago / fator)} por ${f.item.unit}`
+      : 'Informe um número maior que zero.'));
+    const av = avisoUnidades(l, f.item.unit, fatorOk ? fator : 1);
+    if(av) caixa.appendChild(el('div', 'nota-aviso', av));
+  }
+
+  const botoes = el('div', 'nota-row');
+  const ok = el('button', 'user-act', 'VINCULAR');
+  ok.disabled = !(f && fatorOk);
+  if(ok.disabled) ok.style.opacity = '0.45';
+  ok.onclick = () => vincular(l, rasc.itemId, fator, false);
+  botoes.appendChild(ok);
+  const criar = el('button', 'user-act', 'CRIAR ITEM NOVO');
+  criar.onclick = () => { rasc.novo = rascunhoNovo(l); render(); };
+  botoes.appendChild(criar);
+  const ign = el('button', 'user-act danger', 'IGNORAR ESTE ITEM');
+  ign.onclick = () => vincular(l, null, 1, true);
+  botoes.appendChild(ign);
+  if(editando){
+    const canc = el('button', 'user-act', 'CANCELAR');
+    canc.onclick = () => { delete formsNota[l.key]; render(); };
+    botoes.appendChild(canc);
+  }
+  caixa.appendChild(botoes);
+  return caixa;
+}
+
+function blocoNotaAtual(){
+  const nota = notaAtual;
+  const b = blocoNotas('B', notaEmEdicao ? 'EDIÇÃO DE VÍNCULOS DA NOTA' : 'NOTA LIDA — CONFIRA OS VÍNCULOS');
+  b.id = 'blocoNotaAtual';
+  const jaGuardada = (notasHist || []).some(n => n.chave === nota.chave);
+  b.appendChild(el('div', 'nota-sub',
+    `${nota.mercado} · ${fmtData(nota.emitidaEm)} · ${brl(nota.total)} · ${nota.itens.length} itens`
+    + (notaEmEdicao ? ' · nota já guardada' : (jaGuardada ? ' · já estava guardada (será atualizada)' : ''))));
+  if(notaEmEdicao){
+    b.appendChild(el('div', 'nota-sub', 'Cada VINCULAR (ou OK, MANTER) é salvo na hora: o vínculo e o preço/estoque só daquele item. Nada mais da sua lista é alterado. Vínculos automáticos só valem depois de OK, MANTER.'));
+  }
+  if(notaMsg.txt) b.appendChild(el('div', 'nota-msg' + (notaMsg.erro ? ' erro' : ' ok'), notaMsg.txt));
+  const nVinc = nota.itens.filter(l => vinculoDaLinha(l)).length;
+  const nAuto = nota.itens.filter(l => { const v = vinculoDaLinha(l); return v && v.auto; }).length;
+  b.appendChild(el('div', 'nota-linha-resumo', `${nVinc} de ${nota.itens.length} itens vinculados`
+    + (nAuto ? ` (${nAuto} automático${nAuto === 1 ? '' : 's'} por nome parecido — confira)` : '')));
+  const filtro = el('label', 'gate-check');
+  const cf = document.createElement('input');
+  cf.type = 'checkbox'; cf.checked = soSemVinculo;
+  cf.onchange = () => { soSemVinculo = cf.checked; render(); };
+  filtro.appendChild(cf);
+  filtro.appendChild(document.createTextNode(' mostrar só os itens sem vínculo'));
+  filtro.style.margin = '8px 0 10px';
+  b.appendChild(filtro);
+
+  let mostrados = 0;
+  nota.itens.forEach(l => {
+    const v = vinculoDaLinha(l);
+    const editando = !!(formsNota[l.key] && formsNota[l.key].editando);
+    /* no filtro, esconde só o que já está resolvido (ignorado/vinculado) e não está sendo editado; os automáticos continuam à vista para conferir */
+    if(soSemVinculo && v && !v.auto && !formsNota[l.key]) return;
+    mostrados++;
+    const li = el('div', 'item-card');
+    const topo = el('div', 'nota-row');
+    topo.style.justifyContent = 'space-between';
+    topo.appendChild(el('span', 'nota-nome', l.nome));
+    topo.appendChild(el('span', 'nota-sub', `${fmtQ3(l.qtd)} ${l.un} × ${brl(l.pago)}`));
+    li.appendChild(topo);
+
+    if(v && !editando){
+      if(v.auto) li.appendChild(el('span', 'nota-auto', `VÍNCULO AUTOMÁTICO · ${Math.round(v.score * 100)}% PARECIDO`));
+      if(v.ignorar){
+        li.appendChild(el('div', 'nota-sub', 'Ignorado (não é um item da sua lista).'));
+      }else{
+        const f = achar(v.itemId);
+        li.appendChild(el('div', 'nota-sub',
+          `→ ${f.item.name} · 1 ${l.un} = ${fmtQ3(v.fator)} ${f.item.unit} · ${brl(l.pago / v.fator)} por ${f.item.unit}`));
+        const av = avisoUnidades(l, f.item.unit, v.fator);
+        if(av) li.appendChild(el('div', 'nota-aviso', av));
+      }
+      const acoes = el('div', 'nota-row');
+      if(v.auto){
+        const ok = el('button', 'user-act', 'OK, MANTER');
+        ok.onclick = () => vincular(l, v.itemId, v.fator, false);
+        acoes.appendChild(ok);
+      }
+      const bt = el('button', 'user-act', v.auto ? 'EDITAR' : 'EDITAR VÍNCULO');
+      bt.onclick = () => { formsNota[l.key] = v.auto ? { editando: true, itemId: v.itemId, fator: String(v.fator) } : { editando: true }; render(); };
+      acoes.appendChild(bt);
+      if(v.auto){
+        const des = el('button', 'user-act danger', 'DESFAZER');
+        des.onclick = () => { autoRecusados[l.key] = true; delete autoVinculos[l.key]; render(); };
+        acoes.appendChild(des);
+      }
+      li.appendChild(acoes);
+    }else{
+      if(formsNota[l.key]) formsNota[l.key].editando = editando;
+      li.appendChild(formularioVinculo(l, editando || !!v));
+    }
+    b.appendChild(li);
+  });
+  if(!mostrados) b.appendChild(el('div', 'nota-sub', soSemVinculo ? 'Todos os itens desta nota já estão resolvidos (vinculados ou ignorados).' : 'Esta nota não tem itens.'));
+
+  const anterior = (notasHist || []).find(n => n.chave === nota.chave);
+  const jaAplicadas = (anterior && anterior.estoqueLinhas) || [];
+  const marca = el('label', 'gate-check');
+  const caixa = document.createElement('input');
+  caixa.type = 'checkbox'; caixa.checked = notaSomarEstoque;
+  caixa.onchange = () => { notaSomarEstoque = caixa.checked; render(); };
+  marca.appendChild(caixa);
+  marca.appendChild(document.createTextNode(' somar o que foi comprado ao estoque de casa'));
+  marca.style.margin = '14px 0 0';
+  b.appendChild(marca);
+
+  if(notaEmEdicao){
+    const fecha = el('button', 'sheet-confirm', 'FECHAR EDIÇÃO');
+    fecha.onclick = () => { notaAtual = null; notaEmEdicao = false; autoVinculos = {}; autoRecusados = {}; formsNota = {}; notaMsg = { txt: '', erro: false }; render(); };
+    b.appendChild(fecha);
+    return b;
+  }
+  const plano = planejarPrecos(nota);
+  const planoEstoque = notaSomarEstoque ? planejarEstoque(nota, jaAplicadas) : [];
+  const semVinculo = nota.itens.filter(l => !vinculoDaLinha(l)).length;
+  const resumo = el('div', 'nota-resumo');
+  resumo.appendChild(el('div', 'nota-sub', 'RESUMO DO QUE SERÁ ALTERADO:'));
+  const mudam = plano.filter(p => !p.pular && p.novo > 0 && p.novo !== p.antigo);
+  if(!mudam.length) resumo.appendChild(el('div', 'nota-sub', 'Nenhum preço muda por enquanto.'));
+  mudam.forEach(p => resumo.appendChild(el('div', 'nota-linha-resumo',
+    `Preço de ${p.item.name}: ${p.antigo ? brl(p.antigo) : 'sem preço'} → ${brl(p.novo)} por ${p.item.unit}`
+    + (p.linhas > 1 ? ` (o mais caro entre ${p.linhas} itens da nota)` : ''))));
+  plano.filter(p => p.pular).forEach(p => resumo.appendChild(el('div', 'nota-sub',
+    `${p.item.name}: preço mantido (já existe uma compra mais recente desse item).`)));
+  planoEstoque.forEach(p => resumo.appendChild(el('div', 'nota-linha-resumo',
+    `Estoque de ${p.item.name}: ${fmtQ3(p.item.haveQty)} → ${fmtQ3(p.item.haveQty + p.soma)} ${p.item.unit}`)));
+  if(!notaSomarEstoque) resumo.appendChild(el('div', 'nota-sub', 'O estoque de casa não será alterado.'));
+  else if(!planoEstoque.length) resumo.appendChild(el('div', 'nota-sub', jaAplicadas.length
+    ? 'Nada novo a somar no estoque: as linhas vinculadas desta nota já foram somadas antes.'
+    : 'Nenhum item vinculado para somar ao estoque.'));
+  if(jaAplicadas.length && planoEstoque.length) resumo.appendChild(el('div', 'nota-sub',
+    `${jaAplicadas.length} linha(s) desta nota já tinham sido somadas e não serão somadas de novo.`));
+  if(semVinculo) resumo.appendChild(el('div', 'nota-sub',
+    `${semVinculo} ${semVinculo === 1 ? 'item ainda sem vínculo não terá' : 'itens ainda sem vínculo não terão'} o preço atualizado (a nota é guardada mesmo assim).`));
+  b.appendChild(resumo);
+
+  const confirma = el('button', 'sheet-confirm', notaEmEdicao ? 'SALVAR VÍNCULOS E APLICAR O QUE É NOVO' : 'CONFIRMAR E GUARDAR NOTA');
+  confirma.onclick = confirmarNota;
+  b.appendChild(confirma);
+  const descarta = el('button', 'link-btn', notaEmEdicao ? 'fechar a edição (sem salvar o que está em revisão)' : 'descartar esta leitura');
+  descarta.onclick = () => { notaAtual = null; notaEmEdicao = false; autoVinculos = {}; autoRecusados = {}; formsNota = {}; notaMsg = { txt: '', erro: false }; render(); };
+  b.appendChild(descarta);
+  return b;
+}
+
+
+/* ---- excluir nota fiscal (pedido do usuário, 2026-10-19) ---- */
+let excluirArmada = null, excluirTimer = null;      // 1º toque arma, 2º confirma
+let notaExcluida = null, notaExcluidaTimer = null;  // última nota excluída, para DESFAZER (2 min)
+async function excluirNota(n){
+  try{
+    /* .select() devolve as linhas apagadas: se o banco não permitir apagar, vem vazio (sem erro) — não finge que apagou */
+    const { data, error } = await comTimeout(db.from('lista_compras').delete().eq('id', 'nota-' + n.chave).select());
+    if(error) throw error;
+    if(!data || !data.length) throw new Error('nada excluído');
+  }catch(e){
+    notaMsg = { txt: 'Não foi possível excluir a nota (sem conexão ou sem permissão). Nada foi alterado.', erro: true };
+    render(); return;
+  }
+  notasHist = (notasHist || []).filter(x => x.chave !== n.chave);
+  if(notaAtual && notaAtual.chave === n.chave){ notaAtual = null; notaEmEdicao = false; autoVinculos = {}; autoRecusados = {}; formsNota = {}; }
+  delete notasAbertas[n.chave];
+  notaExcluida = n;
+  clearTimeout(notaExcluidaTimer);
+  notaExcluidaTimer = setTimeout(() => { notaExcluida = null; render(); }, 120000);
+  notaMsg = { txt: `Nota de ${fmtData(n.emitidaEm)} (${n.mercado}) excluída do histórico. Preços e estoque já aplicados não foram alterados.`, erro: false };
+  render();
+}
+async function desfazerExclusao(){
+  const n = notaExcluida;
+  if(!n) return;
+  try{
+    const r = await comTimeout(db.from('lista_compras').upsert({ id: 'nota-' + n.chave, dados: n, atualizado_em: new Date().toISOString() }));
+    if(r.error) throw r.error;
+  }catch(e){
+    notaMsg = { txt: 'Não foi possível restaurar a nota (sem conexão?). Tente de novo.', erro: true };
+    render(); return;
+  }
+  notasHist = (notasHist || []).filter(x => x.chave !== n.chave).concat([n])
+    .sort((a, b) => new Date(b.emitidaEm) - new Date(a.emitidaEm));
+  notaExcluida = null; clearTimeout(notaExcluidaTimer);
+  notaMsg = { txt: 'Nota restaurada no histórico.', erro: false };
+  render();
+}
+
+function blocoHistorico(){
+  const b = blocoNotas('C', 'HISTÓRICO DE NOTAS');
+  if(!notasHist){ b.appendChild(el('div', 'nota-sub', 'Carregando...')); return b; }
+  if(!notasHist.length){ b.appendChild(el('div', 'nota-sub', 'Nenhuma nota guardada ainda.')); return b; }
+  notasHist.forEach(n => {
+    const aberta = !!notasAbertas[n.chave];
+    const semV = n.itens.filter(l => !resolverVinculo(l)).length;
+    const cab = el('button', 'nota-hist-cab', `${aberta ? '▾' : '▸'} ${fmtData(n.emitidaEm)} · ${n.mercado} · ${brl(n.total)} · ${n.itens.length} itens`
+      + (semV ? ` · ${semV} sem vínculo` : ''));
+    cab.type = 'button';
+    cab.onclick = () => { notasAbertas[n.chave] = !aberta; render(); };
+    b.appendChild(cab);
+    if(aberta){
+      const caixa = el('div', 'nota-hist-corpo');
+      n.itens.forEach(l => {
+        const v = resolverVinculo(l);
+        const f = v && !v.ignorar ? achar(v.itemId) : null;
+        caixa.appendChild(el('div', 'nota-sub',
+          `${l.nome} — ${fmtQ3(l.qtd)} ${l.un} × ${brl(l.pago)}` + (f ? ` → ${f.item.name}` : (v && v.ignorar ? ' (ignorado)' : ' (sem vínculo)'))));
+      });
+      const ed = el('button', 'user-act', 'EDITAR VÍNCULOS DESTA NOTA');
+      ed.onclick = () => abrirEdicaoNota(n);
+      caixa.appendChild(ed);
+      const armada = excluirArmada === n.chave;
+      const ex = el('button', 'user-act danger', armada ? 'TOQUE DE NOVO PARA EXCLUIR' : 'EXCLUIR NOTA');
+      ex.style.marginTop = '8px';
+      ex.onclick = () => {
+        clearTimeout(excluirTimer);
+        if(!armada){
+          excluirArmada = n.chave;
+          excluirTimer = setTimeout(() => { excluirArmada = null; render(); }, 5000);
+          render(); return;
+        }
+        excluirArmada = null;
+        excluirNota(n);
+      };
+      caixa.appendChild(ex);
+      if(armada) caixa.appendChild(el('div', 'nota-aviso',
+        'Excluir tira só a nota do histórico. Os preços e o estoque que ela já aplicou continuam como estão, e os vínculos também. '
+        + 'Se você ler esta mesma nota de novo depois, o estoque será somado outra vez.'));
+      b.appendChild(caixa);
+    }
+  });
+  return b;
+}
+
+/* recolher/expandir a lista de vínculos (preferência do aparelho, como collapsedCats) */
+let vinculosAbertos = true;
+try{ vinculosAbertos = localStorage.getItem('vinculosAbertos') !== '0'; }catch(e){}
+function alternarVinculos(){
+  vinculosAbertos = !vinculosAbertos;
+  try{ localStorage.setItem('vinculosAbertos', vinculosAbertos ? '1' : '0'); }catch(e){}
+  render();
+}
+
+/* grupos da árvore (um por insumo do app): quais estão abertos — também preferência do aparelho; começam recolhidos */
+let gruposVinculosAbertos = {};
+try{ const s = JSON.parse(localStorage.getItem('gruposVinculosAbertos')); if(s && typeof s === 'object') gruposVinculosAbertos = s; }catch(e){}
+function salvarGruposVinculos(){
+  try{ localStorage.setItem('gruposVinculosAbertos', JSON.stringify(gruposVinculosAbertos)); }catch(e){}
+}
+function alternarGrupoVinculo(k){
+  if(gruposVinculosAbertos[k]) delete gruposVinculosAbertos[k]; else gruposVinculosAbertos[k] = true;
+  salvarGruposVinculos(); render();
+}
+function definirGruposVinculos(chaves, aberto){
+  chaves.forEach(k => { if(aberto) gruposVinculosAbertos[k] = true; else delete gruposVinculosAbertos[k]; });
+  salvarGruposVinculos(); render();
+}
+
+function blocoVinculos(){
+  const b = blocoNotas('D', 'VÍNCULOS CADASTRADOS');
+  if(!vinculos){ b.appendChild(el('div', 'nota-sub', 'Carregando...')); return b; }
+  if(!vinculos.length){ b.appendChild(el('div', 'nota-sub', 'Os vínculos aparecem aqui conforme você os cria ao ler notas.')); return b; }
+  const cab = el('button', 'nota-hist-cab', vinculosAbertos
+    ? '▾ OCULTAR A LISTA DE VÍNCULOS'
+    : `▸ MOSTRAR OS ${vinculos.length} VÍNCULOS`);
+  cab.type = 'button';
+  cab.setAttribute('aria-expanded', String(vinculosAbertos));
+  cab.onclick = alternarVinculos;
+  b.appendChild(cab);
+  if(!vinculosAbertos) return b;
+
+  /* árvore: insumo do app → itens de notas ligados a ele (sem numeração; os números eram só exemplo do pedido).
+     No fim, os grupos especiais: itens ignorados e vínculos cujo item do app foi apagado. */
+  const grupos = {};
+  vinculos.forEach(v => {
+    const k = v.ignorar ? '__ignorados' : (achar(v.itemId) ? v.itemId : '__apagados');
+    (grupos[k] = grupos[k] || []).push(v);
+  });
+  const nomeApp = id => achar(id).item.name;
+  const ordem = Object.keys(grupos).filter(k => k.slice(0, 2) !== '__')
+    .sort((a, b) => nomeApp(a).localeCompare(nomeApp(b), 'pt-BR'))
+    .concat(grupos.__ignorados ? ['__ignorados'] : [], grupos.__apagados ? ['__apagados'] : []);
+
+  const barra = el('div', 'nota-row');
+  const abrirTodos = el('button', 'user-act', 'EXPANDIR TUDO');
+  abrirTodos.onclick = () => definirGruposVinculos(ordem, true);
+  const fecharTodos = el('button', 'user-act', 'RECOLHER TUDO');
+  fecharTodos.onclick = () => definirGruposVinculos(ordem, false);
+  barra.appendChild(abrirTodos); barra.appendChild(fecharTodos);
+  b.appendChild(barra);
+
+  ordem.forEach(k => {
+    const lista = grupos[k].slice().sort((x, y) => (x.nomeNota || '').localeCompare(y.nomeNota || '', 'pt-BR'));
+    const aberto = !!gruposVinculosAbertos[k];
+    const titulo = k === '__ignorados' ? 'Itens ignorados (não são da sua lista)'
+      : k === '__apagados' ? 'Item apagado do app (vincule de novo ou remova)'
+      : `${nomeApp(k)} (${achar(k).item.unit})`;
+    const cabG = el('button', 'nota-hist-cab', `${aberto ? '▾' : '▸'} ${titulo} · ${lista.length}`);
+    cabG.type = 'button';
+    cabG.setAttribute('aria-expanded', String(aberto));
+    cabG.onclick = () => alternarGrupoVinculo(k);
+    b.appendChild(cabG);
+    if(!aberto) return;
+    const corpo = el('div', 'nota-hist-corpo');
+    lista.forEach(v => {
+      const li = el('div', 'nota-vinculo');
+      li.appendChild(el('div', 'nota-nome', v.nomeNota));
+      const f = v.ignorar ? null : achar(v.itemId);
+      if(!v.ignorar) li.appendChild(el('div', 'nota-sub', `${v.key.startsWith('ean:') ? 'código de barras ' + v.key.slice(4) : 'pelo nome'} · 1 ${v.un} = ${fmtQ3(v.fator)} ${f ? f.item.unit : ''}`));
+      const rm = el('button', 'user-act danger', 'REMOVER VÍNCULO');
+      rm.onclick = () => removerVinculo(v.key);
+      li.appendChild(rm);
+      corpo.appendChild(li);
+    });
+    b.appendChild(corpo);
+  });
+  return b;
+}
+
+function renderNotas(){
+  if(notasHist === null && !notasCarregando && !notasFalhou) carregarNotas();
+
+  const a = blocoNotas('A', 'IMPORTAR NOTA FISCAL');
+  a.appendChild(el('p', 'sheet-help', 'Escaneie o QR Code impresso no cupom ou cole aqui o link que ele abre (começa com nfce.sefaz.pe.gov.br). Por enquanto, só notas de Pernambuco.'));
+  const linha = el('div', 'nota-row');
+  const inp = el('input', 'user-input');
+  inp.type = 'text'; inp.placeholder = 'link da nota'; inp.value = notaLink; inp.spellcheck = false;
+  inp.setAttribute('autocapitalize', 'none');
+  inp.setAttribute('aria-label', 'Link da nota fiscal');
+  inp.addEventListener('input', () => { notaLink = inp.value; });
+  inp.addEventListener('keydown', e => { if(e.key === 'Enter') acaoLer(); });
+  linha.appendChild(inp);
+  const ler = el('button', 'user-act', 'LER NOTA');
+  ler.onclick = acaoLer;
+  linha.appendChild(ler);
+  if('BarcodeDetector' in window && navigator.mediaDevices){
+    const sc = el('button', 'user-act', '📷 ESCANEAR');
+    sc.onclick = abrirScan;
+    linha.appendChild(sc);
+  }
+  a.appendChild(linha);
+  if(notaPendente) a.appendChild(blocoColarNota());
+  /* na edição de vínculos a mensagem aparece junto da lista (lá embaixo), não aqui em cima */
+  if(!notaAtual) a.appendChild(el('div', 'nota-msg' + (notaMsg.erro ? ' erro' : (notaMsg.txt ? ' ok' : '')), notaMsg.txt));
+  if(notaExcluida){
+    const dz = el('button', 'user-act', 'DESFAZER EXCLUSÃO');
+    dz.onclick = desfazerExclusao;
+    a.appendChild(dz);
+  }
+  if(notasFalhou){
+    const de = el('button', 'user-act', 'TENTAR DE NOVO');
+    de.onclick = () => { notaMsg = { txt: '', erro: false }; notasHist = null; notasFalhou = false; carregarNotas(); render(); };
+    a.appendChild(de);
+  }
+  if(opsVinculo.length){
+    const av = el('div', 'nota-aviso', `${opsVinculo.length} alteração(ões) de vínculo ainda não salva(s) no banco. Não feche o app até salvar.`);
+    const sv = el('button', 'user-act', 'TENTAR SALVAR AGORA');
+    sv.onclick = async () => { await drenarVinculos(); render(); };
+    av.appendChild(sv);
+    a.appendChild(av);
+  }
+  catsEl.appendChild(a);
+
+  if(notaAtual) catsEl.appendChild(blocoNotaAtual());
+  catsEl.appendChild(blocoHistorico());
+  catsEl.appendChild(blocoVinculos());
+}
+
+/* ---- render ---- */
+function render(){
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    const active = b.dataset.tab === currentTab;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', active);
+  });
+  atualizarAvisoRede();
+  if(currentTab !== 'tenho') limparArmado = false;
+
+  updateEquation();
+
+  memoNoteEl.innerHTML = '';
+  if(currentTab === 'semana'){
+    memoNoteEl.innerHTML = `<div class="memo-note">Para cada item, registre o <b>consumo por semana</b> e o <b>preço por unidade</b> (R$ por kg, un, L...). O consumo do mês é o semanal &times; ${WEEKS_PER_MONTH} e o custo mensal é calculado sozinho. Os preços também são atualizados pelas notas fiscais.</div>`;
+  } else if(currentTab === 'tenho'){
+    memoNoteEl.innerHTML = '<div class="memo-note"><b>Rotina da semana:</b>'
+      + '<ol style="margin:8px 0 0; padding-left:20px">'
+      + '<li>Toque em <b>LIMPAR ESTOQUE</b> (no fim desta tela).</li>'
+      + '<li><b>Conte o que tem em casa agora</b> e preencha cada item aqui.</li>'
+      + '<li>Só então vá ao mercado: o 🛒 mostra <b>consumo − estoque</b>, ou seja, só o que falta de verdade.</li>'
+      + '<li>Na volta, leia a nota fiscal: ela <b>soma o que foi comprado</b> ao estoque.</li>'
+      + '</ol>'
+      + '<div style="margin-top:8px">Limpar sem preencher deixa o estoque zerado e o carrinho errado.</div></div>';
+    const ant = lerEstoqueAnterior();
+    if(ant && Date.now() - new Date(ant.quando).getTime() < 48 * 3600 * 1000){
+      const bloco = document.createElement('div');
+      bloco.className = 'rede-aviso';
+      const t = document.createElement('span');
+      t.textContent = 'Estoque limpo em ' + fmtDataHora(ant.quando) + ' (' + Object.keys(ant.qtds).length + ' itens).';
+      const bt = document.createElement('button');
+      bt.className = 'user-act'; bt.type = 'button'; bt.textContent = 'DESFAZER';
+      bt.onclick = desfazerLimpeza;
+      bloco.appendChild(t); bloco.appendChild(bt);
+      bloco.style.margin = '0 0 14px';
+      memoNoteEl.appendChild(bloco);
+    }
+  } else if(currentTab === 'carrinho'){
+    /* estoque todo zerado + há consumo registrado = o carrinho está mostrando o consumo INTEIRO */
+    if(somar(() => 1, i => i.weekQty > 0) > 0 && somar(() => 1, i => i.haveQty > 0) === 0){
+      const ant = lerEstoqueAnterior();
+      const bloco = document.createElement('div');
+      bloco.className = 'rede-aviso';
+      bloco.style.margin = '0 0 14px';
+      const t = document.createElement('span');
+      t.textContent = (ant ? 'Estoque limpo em ' + fmtDataHora(ant.quando) + '. ' : 'O estoque de casa está zerado. ')
+        + 'Por isso o carrinho mostra o consumo inteiro, como se você não tivesse nada em casa. '
+        + (modoOffline ? 'Quando tiver internet, preencha' : 'Preencha') + ' o que tem em casa na aba 🏠 antes de ir ao mercado.';
+      bloco.appendChild(t);
+      if(!modoOffline){
+        const bt = document.createElement('button');
+        bt.className = 'user-act'; bt.type = 'button'; bt.textContent = 'ABRIR ESTOQUE 🏠';
+        bt.onclick = () => mudarAba('tenho');
+        bloco.appendChild(bt);
+      }
+      memoNoteEl.appendChild(bloco);
+    }
+  } else if(currentTab === 'notas'){
+    memoNoteEl.innerHTML = '<div class="memo-note">Leia a nota fiscal do mercado para atualizar os <b>preços</b> dos seus itens e somar o que foi comprado ao <b>estoque de casa</b> (🏠). O consumo registrado continua fixo. Cada nota lida fica guardada no histórico, e uma mesma nota nunca soma duas vezes no estoque.</div>';
+  } else if(currentTab === 'financeiro'){
+    memoNoteEl.innerHTML = '<div class="memo-note">Análise baseada no consumo e nos preços da aba "Consumo e preço". Atualize os preços conforme o mercado para manter o orçamento fiel.</div>';
+  } else if(currentTab === 'usuarios'){
+    memoNoteEl.innerHTML = '<div class="memo-note">Quem tem usuário e senha entra na lista de qualquer aparelho. As senhas são guardadas cifradas, nunca em texto aberto. Esta tela impede o acesso casual de quem receba o link — não é uma proteção contra invasão.</div>';
+  }
+
+  if(cancelarArrasteCategoria) cancelarArrasteCategoria();
+  catsEl.innerHTML = '';
+  let total = 0, checked = 0;
+  let finInfo = null;
+
+  if(currentTab === 'usuarios'){
+    renderUsuarios();
+  } else if(currentTab === 'notas'){
+    renderNotas();
+  } else if(currentTab === 'financeiro'){
+    finInfo = renderFinanceiro();
+  } else {
+
+  /* categorias são fixas: aparecem em todas as abas, mesmo sem itens
+     para mostrar naquela aba específica */
+  state.forEach(cat => {
+    const visibleItems = getVisibleItems(cat);
+
+    const isCollapsed = !!collapsedCats[cat.id];
+
+    const section = document.createElement('div');
+    section.className = 'category';
+    section.dataset.catId = cat.id;
+
+    const labelEl = document.createElement('div');
+    labelEl.className = 'category-label';
+
+    if(currentTab === 'semana'){
+      labelEl.appendChild(alcaArrasteCat(section));
+    }
+
+    const toggleBtn = document.createElement('button');
+    toggleBtn.className = 'cat-toggle';
+    toggleBtn.type = 'button';
+    toggleBtn.textContent = isCollapsed ? '▸' : '▾';
+    toggleBtn.setAttribute('aria-label', (isCollapsed ? 'Expandir categoria ' : 'Recolher categoria ') + cat.label);
+    toggleBtn.onclick = () => {
+      collapsedCats[cat.id] = !isCollapsed;
+      saveCollapsedCats();
+      render();
+    };
+    labelEl.appendChild(toggleBtn);
+
+    const codeEl = document.createElement('span');
+    codeEl.className = 'code';
+    codeEl.textContent = cat.code;
+    labelEl.appendChild(codeEl);
+
+    if(currentTab === 'semana'){
+      const catNameInput = document.createElement('input');
+      catNameInput.className = 'name-input cat-name-input';
+      catNameInput.type = 'text';
+      catNameInput.value = cat.label;
+      catNameInput.setAttribute('aria-label', 'Nome da categoria');
+      catNameInput.addEventListener('change', () => {
+        const v = catNameInput.value.trim();
+        if(!v){ catNameInput.value = cat.label; return; }
+        cat.label = v.toUpperCase();
+        saveState(); render();
+      });
+      catNameInput.addEventListener('keydown', e => { if(e.key === 'Enter') catNameInput.blur(); });
+      labelEl.appendChild(catNameInput);
+    } else {
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'cat-name';
+      nameSpan.textContent = cat.label;
+      labelEl.appendChild(nameSpan);
+    }
+
+    const divider = document.createElement('span');
+    divider.className = 'divider';
+    labelEl.appendChild(divider);
+
+    if(isCollapsed){
+      const countBadge = document.createElement('span');
+      countBadge.className = 'cat-collapsed-count';
+      countBadge.textContent = `${visibleItems.length} ${visibleItems.length === 1 ? 'item' : 'itens'}`;
+      labelEl.appendChild(countBadge);
+    } else if((currentTab === 'carrinho' || currentTab === 'semana') && visibleItems.length > 0){
+      const catBtn = document.createElement('button');
+      catBtn.className = 'cat-select-btn';
+      catBtn.textContent = 'marcar tudo';
+      catBtn.setAttribute('aria-label', 'Preencher todos os itens de ' + cat.label);
+      catBtn.onclick = () => {
+        getVisibleItems(cat).forEach(i => {
+          if(currentTab === 'semana'){ if(i.weekQty === 0) i.weekQty = 1; }
+          else i.inCart = true;
+        });
+        saveState(); render();
+      };
+      labelEl.appendChild(catBtn);
+    }
+    section.appendChild(labelEl);
+
+    if(isCollapsed){
+      catsEl.appendChild(section);
+      return;
+    }
+
+    const ul = document.createElement('ul');
+    ul.className = 'items';
+    let catCusto = 0;
+
+    visibleItems.forEach(item => {
+      total++;
+
+      if(currentTab === 'semana' || currentTab === 'tenho'){
+        const field = currentTab === 'tenho' ? 'haveQty' : 'weekQty';
+        const li = document.createElement('li');
+        li.className = 'item-card';
+
+        if(currentTab === 'tenho'){ if(remaining(item) === 0){ li.classList.add('covered'); checked++; } }
+        else { if(item.weekQty === 0) li.classList.add('zero'); else checked++; }
+
+        const top = document.createElement('div');
+        top.className = 'item-top';
+
+        if(currentTab === 'tenho'){
+          const nameEl = document.createElement('span');
+          nameEl.className = 'item-name';
+          nameEl.textContent = item.name;
+          const targetEl = document.createElement('span');
+          targetEl.className = 'target-text';
+          targetEl.textContent = `meta: ${fmtQty(item.weekQty)}${item.unit}`;
+          top.appendChild(nameEl); top.appendChild(targetEl);
+        } else {
+          li.dataset.id = item.id;
+          top.appendChild(alcaArraste(cat, li, ul));
+          top.appendChild(campoNome(item));
+          top.appendChild(botaoRemover(cat, item));
+        }
+
+        const controls = document.createElement('div');
+        controls.className = 'item-controls';
+        const labelTxt = currentTab === 'tenho' ? 'Quantidade que já tem' : 'Consumo semanal';
+        controls.appendChild(buildStepper(item, field, labelTxt));
+
+        if(currentTab === 'semana'){
+          const unitBtn = document.createElement('button');
+          unitBtn.className = 'unit-btn';
+          unitBtn.textContent = item.unit + ' ▾';
+          unitBtn.setAttribute('aria-label', 'Unidade de ' + item.name);
+          unitBtn.onclick = () => openUnitPicker(item, (u) => { item.unit = u; saveState(); render(); });
+          controls.appendChild(unitBtn);
+          const per = document.createElement('span');
+          per.className = 'unit-static';
+          per.textContent = `/ semana · mês: ${monthQty(item)}${item.unit}`;
+          controls.appendChild(per);
+        } else {
+          const unitStatic = document.createElement('span');
+          unitStatic.className = 'unit-static';
+          unitStatic.textContent = item.unit;
+          controls.appendChild(unitStatic);
+        }
+
+        li.appendChild(top); li.appendChild(controls);
+
+        /* aba "Consumo e preço": o preço unitário fica no mesmo cartão do consumo semanal */
+        if(currentTab === 'semana'){
+          catCusto += custoMes(item);
+          const money = document.createElement('div');
+          money.className = 'memo-money';
+          const priceLabel = document.createElement('span');
+          priceLabel.className = 'price-label';
+          priceLabel.textContent = 'R$ por ' + item.unit;
+          const priceInput = document.createElement('input');
+          priceInput.className = 'price-input';
+          priceInput.type = 'number'; priceInput.min = '0'; priceInput.step = '0.01'; priceInput.inputMode = 'decimal';
+          priceInput.placeholder = '0,00';
+          priceInput.value = item.price ? item.price : '';
+          priceInput.setAttribute('aria-label', 'Preço de ' + item.name + ' por ' + item.unit);
+          priceInput.addEventListener('change', () => {
+            item.price = Math.max(0, parseFloat(priceInput.value) || 0);
+            saveState(); render();
+          });
+          const rowTotal = document.createElement('span');
+          const temCusto = item.price > 0 && item.weekQty > 0;
+          rowTotal.className = 'row-total' + (temCusto ? '' : ' empty');
+          rowTotal.textContent = !(item.price > 0) ? 'sem preço' : (item.weekQty > 0 ? brl(custoMes(item)) + ' /mês' : 'sem consumo');
+          money.appendChild(priceLabel); money.appendChild(priceInput); money.appendChild(rowTotal);
+          li.appendChild(money);
+        }
+        ul.appendChild(li);
+
+      } else {
+        if(item.inCart) checked++;
+        const li = document.createElement('li');
+        li.className = 'item' + (item.inCart ? ' checked' : '');
+        const btn = document.createElement('button');
+        btn.className = 'check';
+        btn.setAttribute('aria-label', (item.inCart ? 'Desmarcar ' : 'Marcar ') + item.name);
+        btn.innerHTML = '<span class="stamp-mark">✓</span>';
+        btn.onclick = () => { item.inCart = !item.inCart; saveState(); render(); };
+        const nameEl = document.createElement('span');
+        nameEl.className = 'item-name';
+        nameEl.textContent = item.name;
+        const remEl = document.createElement('span');
+        remEl.className = 'remaining-text';
+        remEl.textContent = item.price
+          ? `${remaining(item)}${item.unit} · ${brl(custoFalta(item))}`
+          : `${remaining(item)}${item.unit}`;
+        li.appendChild(btn); li.appendChild(nameEl); li.appendChild(remEl);
+        ul.appendChild(li);
+      }
+    });
+
+    section.appendChild(ul);
+
+    if(currentTab === 'semana'){
+      const sub = document.createElement('div');
+      sub.className = 'cat-subtotal';
+      sub.style.flexDirection = 'column'; sub.style.gap = '4px';
+      const registrados = visibleItems.filter(i => i.weekQty > 0).length;
+      const linha = 'display:flex; justify-content:space-between';
+      sub.innerHTML = `<div style="${linha}"><span>itens com consumo registrado</span><span>${registrados} de ${visibleItems.length}</span></div>`
+        + `<div style="${linha}"><span>custo mensal da categoria</span><b>${brl(catCusto)}</b></div>`;
+      section.appendChild(sub);
+    }
+
+    if(currentTab === 'semana'){
+      const addRow = document.createElement('div');
+      addRow.className = 'add-row';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.placeholder = '+ adicionar item';
+      const addBtn = document.createElement('button');
+      addBtn.textContent = 'OK';
+      function addItem(){
+        const val = input.value.trim();
+        if(!val) return;
+        cat.items.push({ id: uid(), name: val, unit:'un', haveQty:0, weekQty:1, price:0, inCart:false, custom:true });
+        input.value = ''; saveState(); render();
+      }
+      addBtn.onclick = addItem;
+      input.addEventListener('keydown', e => { if(e.key === 'Enter') addItem(); });
+      addRow.appendChild(input); addRow.appendChild(addBtn);
+      section.appendChild(addRow);
+    }
+
+    catsEl.appendChild(section);
+  });
+
+  if(currentTab === 'semana'){
+    const addCatRow = document.createElement('div');
+    addCatRow.className = 'add-row add-category-row';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = '+ nova categoria';
+    const addBtn = document.createElement('button');
+    addBtn.textContent = 'OK';
+    function addCategoria(){
+      const val = input.value.trim();
+      if(!val) return;
+      state.push({ id: uid(), label: val.toUpperCase(), code: String(state.length + 1).padStart(2,'0'), items: [] });
+      input.value = ''; saveState(); render();
+    }
+    addBtn.onclick = addCategoria;
+    input.addEventListener('keydown', e => { if(e.key === 'Enter') addCategoria(); });
+    addCatRow.appendChild(input); addCatRow.appendChild(addBtn);
+    catsEl.appendChild(addCatRow);
+  }
+
+  }
+
+  const labels = {
+    tenho: { total:'COBERTOS', reset: limparArmado ? 'TOQUE DE NOVO PARA ZERAR TUDO' : 'LIMPAR ESTOQUE', select:'MARCAR TUDO' },
+    carrinho: { total:'NO CARRINHO', reset:'ESVAZIAR CARRINHO', select:'MARCAR TUDO' },
+    semana: { total:'REGISTRADOS', reset:'ZERAR CONSUMO', select:'MARCAR TUDO' },
+    notas: { total:'NOTAS GUARDADAS', reset:'', select:'—' },
+    financeiro: { total:'CUSTO MENSAL', reset:'', select:'—' },
+    usuarios: { total:'COM ACESSO', reset:'SAIR DA CONTA', select:'—' },
+  };
+  document.getElementById('totalLabel').textContent = labels[currentTab].total;
+  document.getElementById('resetBtn').textContent = labels[currentTab].reset;
+  document.getElementById('resetBtn').style.display = (currentTab === 'financeiro' || currentTab === 'notas') ? 'none' : '';
+  const selBtn = document.getElementById('selectAllBtn');
+  selBtn.textContent = labels[currentTab].select;
+  selBtn.style.display = (currentTab === 'carrinho' || currentTab === 'semana') ? '' : 'none';
+
+  const totalValueEl = document.getElementById('totalValue');
+  if(currentTab === 'usuarios'){
+    totalValueEl.textContent = String(usuarios.length);
+    document.getElementById('progressFill').style.width = '100%';
+  } else if(currentTab === 'notas'){
+    totalValueEl.textContent = notasHist ? String(notasHist.length) : '…';
+    document.getElementById('progressFill').style.width = '100%';
+  } else if(currentTab === 'financeiro'){
+    totalValueEl.textContent = brl(somar(custoMes));
+    document.getElementById('progressFill').style.width = '100%';
+  } else {
+    totalValueEl.textContent = `${checked}/${total}`;
+    document.getElementById('progressFill').style.width = total ? (checked/total*100) + '%' : '0%';
+  }
+  document.getElementById('itemCountHeader').textContent = currentTab === 'notas'
+    ? (notasHist ? notasHist.length + ' notas' : '—')
+    : total + ' itens';
+}
+
+document.getElementById('selectAllBtn').onclick = () => {
+  state.forEach(cat => {
+    getVisibleItems(cat).forEach(i => {
+      if(currentTab === 'semana'){ if(i.weekQty === 0) i.weekQty = 1; }
+      else i.inCart = true;
+    });
+  });
+  saveState(); render();
+};
+
+document.getElementById('resetBtn').onclick = () => {
+  if(currentTab === 'usuarios'){ sair(); return; }
+  if(currentTab === 'financeiro' || currentTab === 'notas') return;
+  if(currentTab === 'tenho'){
+    /* limpar o estoque exige um segundo toque (e tem "desfazer"): é o dado mais fácil de perder */
+    if(!limparArmado){
+      limparArmado = true;
+      clearTimeout(limparTimer);
+      limparTimer = setTimeout(() => { limparArmado = false; if(currentTab === 'tenho') render(); }, 4000);
+      render();
+      return;
+    }
+    clearTimeout(limparTimer); limparArmado = false;
+    limparEstoque();
+    return;
+  }
+  state.forEach(cat => getVisibleItems(cat).forEach(i => {
+    if(currentTab === 'semana') i.weekQty = 0;
+    else i.inCart = false;
+  }));
+  saveState(); render();
+};
+
+/* ---- limpar estoque (aba da casinha) ---- */
+let limparArmado = false, limparTimer = null;
+function lerEstoqueAnterior(){
+  try{
+    const s = JSON.parse(localStorage.getItem('lista-estoque-anterior'));
+    return s && s.qtds && s.quando ? s : null;
+  }catch(e){ return null; }
+}
+/* zera o estoque de TODOS os itens (inclusive os que não aparecem na aba) e guarda o que havia, para desfazer */
+function limparEstoque(){
+  const qtds = {};
+  let n = 0;
+  state.forEach(c => c.items.forEach(i => {
+    if(i.haveQty > 0){ qtds[i.id] = i.haveQty; n++; }
+    i.haveQty = 0;
+  }));
+  if(n){
+    try{ localStorage.setItem('lista-estoque-anterior', JSON.stringify({ quando: new Date().toISOString(), qtds })); }catch(e){}
+    saveState();
+  }
+  aviso(n ? 'estoque limpo em ' + n + (n === 1 ? ' item' : ' itens') : 'o estoque já estava zerado');
+  render();
+}
+/* devolve o estoque só dos itens que continuam zerados (não apaga o que já foi preenchido de novo) */
+function desfazerLimpeza(){
+  const s = lerEstoqueAnterior();
+  if(!s) return;
+  let n = 0;
+  state.forEach(c => c.items.forEach(i => {
+    if(s.qtds[i.id] !== undefined && !(i.haveQty > 0)){ i.haveQty = s.qtds[i.id]; n++; }
+  }));
+  try{ localStorage.removeItem('lista-estoque-anterior'); }catch(e){}
+  saveState();
+  aviso('estoque restaurado em ' + n + (n === 1 ? ' item' : ' itens'));
+  render();
+}
+
+/* ---- ordem das abas ---- */
+function alcaArrasteTab(li, ul){
+  const g = document.createElement('button');
+  g.className = 'grip';
+  g.type = 'button';
+  g.textContent = '⠿';
+  g.setAttribute('aria-label', 'Arrastar para reordenar aba');
+
+  let pid = null;
+
+  function mover(e){
+    if(pid === null || e.pointerId !== pid) return;
+    e.preventDefault();
+    const y = e.clientY;
+    let alvo = null;
+    for(const el of Array.from(ul.children)){
+      if(el === li) continue;
+      const r = el.getBoundingClientRect();
+      if(y < r.top + r.height / 2){ alvo = el; break; }
+    }
+    if(alvo) ul.insertBefore(li, alvo);
+    else ul.appendChild(li);
+  }
+
+  function soltar(e){
+    if(pid === null || e.pointerId !== pid) return;
+    pid = null;
+    document.removeEventListener('pointermove', mover);
+    document.removeEventListener('pointerup', soltar);
+    document.removeEventListener('pointercancel', soltar);
+    li.classList.remove('dragging');
+    document.body.classList.remove('arrastando');
+  }
+
+  g.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    pid = e.pointerId;
+    li.classList.add('dragging');
+    document.body.classList.add('arrastando');
+    document.addEventListener('pointermove', mover, { passive: false });
+    document.addEventListener('pointerup', soltar);
+    document.addEventListener('pointercancel', soltar);
+  });
+
+  return g;
+}
+
+const tabOrderOverlay = document.getElementById('tabOrderOverlay');
+const tabOrderList = document.getElementById('tabOrderList');
+
+function abrirOrdemAbas(){
+  tabOrderList.innerHTML = '';
+  tabOrder.forEach(id => {
+    const li = document.createElement('li');
+    li.className = 'item-card';
+    li.dataset.tab = id;
+    const top = document.createElement('div');
+    top.className = 'item-top';
+    top.appendChild(alcaArrasteTab(li, tabOrderList));
+    const nome = document.createElement('span');
+    nome.className = 'item-name';
+    nome.innerHTML = TAB_DEFS[id].full;
+    top.appendChild(nome);
+    li.appendChild(top);
+    tabOrderList.appendChild(li);
+  });
+  tabOrderOverlay.classList.add('open');
+}
+function fecharOrdemAbas(){
+  tabOrderOverlay.classList.remove('open');
+  tabOrder = Array.from(tabOrderList.children).map(li => li.dataset.tab);
+  saveTabOrder();
+  renderTabs();
+  render();
+}
+document.getElementById('reorderTabsBtn').onclick = abrirOrdemAbas;
+document.getElementById('tabOrderConfirm').onclick = fecharOrdemAbas;
+document.getElementById('tabOrderBackdrop').onclick = fecharOrdemAbas;
+
+/* ---- backup e restauração ---- */
+const backupOverlay = document.getElementById('backupOverlay');
+const backupText = document.getElementById('backupText');
+const backupStatus = document.getElementById('backupStatus');
+
+function avisoBackup(msg){
+  backupStatus.textContent = msg;
+  setTimeout(() => { backupStatus.textContent = ''; }, 3500);
+}
+
+document.getElementById('backupBtn').onclick = () => {
+  const tudo = lerBanco();
+  tudo[LISTA_ID] = { dados: state, atualizado_em: new Date().toISOString() };
+  backupText.value = JSON.stringify({ formato: 'lista-de-compras-completo', geradoEm: new Date().toISOString(), banco: tudo });
+  backupStatus.textContent = '';
+  backupOverlay.classList.add('open');
+};
+
+function fecharBackup(){ backupOverlay.classList.remove('open'); }
+document.getElementById('backupClose').onclick = fecharBackup;
+document.getElementById('backupBackdrop').onclick = fecharBackup;
+
+document.getElementById('copyBtn').onclick = async () => {
+  backupText.select();
+  backupText.setSelectionRange(0, backupText.value.length);
+  try{
+    await navigator.clipboard.writeText(backupText.value);
+    avisoBackup('Copiado.');
+  }catch(e){
+    avisoBackup('Texto selecionado — use copiar do teclado.');
+  }
+};
+
+document.getElementById('downloadBtn').onclick = () => {
+  try{
+    const d = new Date(), dia = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+    const url = URL.createObjectURL(new Blob([backupText.value], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'lista-de-compras-' + dia + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    try{ localStorage.setItem('ultimoBackup', d.toISOString()); }catch(e){}
+    mostrarUltimoBackup();
+    avisoBackup('Arquivo gerado.');
+  }catch(e){ avisoBackup('Não foi possível baixar. Use COPIAR.'); }
+};
+function mostrarUltimoBackup(){
+  const u = localStorage.getItem('ultimoBackup');
+  document.getElementById('backupBtn').textContent = 'backup e restauração dos dados · último: ' + (u ? fmtData(u) : 'nunca');
+}
+mostrarUltimoBackup();
+
+/* backup completo: troca todo o banco deste aparelho e reabre o app. Devolve texto de erro ou ''. */
+function restaurarCompleto(o){
+  const b = o && o.formato === 'lista-de-compras-completo' && o.banco;
+  const casa = b && b[LISTA_ID] && b[LISTA_ID].dados;
+  if(!Array.isArray(casa) || !casa.length || !Array.isArray(casa[0].items)) return 'Este arquivo não é um backup da Lista de Compras.';
+  clearTimeout(salvandoTimer);
+  localStorage.removeItem(CACHE_KEY);
+  gravarBanco(b);
+  location.reload();
+  return '';
+}
+const arquivoBackup = document.getElementById('arquivoBackup');
+document.getElementById('importarBtn').onclick = () => arquivoBackup.click();
+document.getElementById('abrirArquivoBtn').onclick = () => arquivoBackup.click();
+arquivoBackup.onchange = async () => {
+  const f = arquivoBackup.files[0]; if(!f) return;
+  let erro;
+  try{ erro = restaurarCompleto(JSON.parse(await f.text())); }catch(e){ erro = 'Não consegui ler este arquivo de backup.'; }
+  arquivoBackup.value = '';
+  if(erro){ avisoBackup(erro); gateMsg.textContent = erro; }
+};
+
+document.getElementById('restoreBtn').onclick = async () => {
+  const txt = backupText.value.trim();
+  if(!txt){ avisoBackup('Cole o backup antes de restaurar.'); return; }
+  let novo;
+  try{
+    novo = JSON.parse(txt);
+  }catch(e){
+    avisoBackup('Texto inválido. Verifique se colou o backup inteiro.');
+    return;
+  }
+  if(novo && novo.formato){ const erro = restaurarCompleto(novo); if(erro) avisoBackup(erro); return; }
+  if(!Array.isArray(novo) || !novo.length || !novo[0].items){
+    avisoBackup('Backup não reconhecido.');
+    return;
+  }
+  state = novo;
+  migrar(state);
+  await enviar();
+  render();
+  avisoBackup('Dados restaurados.');
+};
+
+document.getElementById('dateNow').textContent =
+  new Date().toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit', year:'numeric' });
+
+/* o app só carrega depois do acesso — ver tentarEntrar() e entrarAutomatico() */
+limparSessao();
+gateMsg.textContent = 'carregando a sua lista...';
+entrar({ usuario: 'eu' });
+if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // pede ao navegador para não apagar os dados
+
+
+if('serviceWorker' in navigator) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+</script>
+</body>
+</html>
