@@ -1742,6 +1742,10 @@ function normUnNota(u){
 function extrairP(texto){
   const t = (texto || '').trim();
   if(formatoPValido(t)) return t;
+  /* o código em qualquer lugar do texto (link colado duas vezes, com espaços em volta etc.) */
+  let solto = t; try{ solto = decodeURIComponent(t); }catch(e){}
+  const achado = solto.match(/\d{44}\|\d\|\d\|\d{1,6}\|[0-9A-Fa-f]{40}(?![0-9A-Fa-f|])/);
+  if(achado) return achado[0];
   let p = null;
   try{ p = new URL(t).searchParams.get('p'); }catch(e){}
   if(!p){ const m = t.match(/[?&]p=([^&\s]+)/); if(m){ try{ p = decodeURIComponent(m[1]); }catch(e){ p = m[1]; } } }
@@ -1794,10 +1798,16 @@ function parseNFCe(xml){
 }
 
 /* ---- vínculos ---- */
+const nomeSolto = s => normNome(s).replace(/[^A-Z0-9]+/g, ' ').trim();     // a SEFAZ troca "/" por espaço em alguns nomes
 function resolverVinculo(l){
   if(!vinculos) return null;
   let v = vinculos.find(x => x.key === l.key);
   if(!v && l.ean) v = vinculos.find(x => x.key === 'nome:' + normNome(l.nome));
+  /* a página da SEFAZ não traz código de barras: reconhece pelo nome que o item tinha na nota em que foi vinculado */
+  if(!v && !l.ean){
+    const alvo = nomeSolto(l.nome), iguais = vinculos.filter(x => x.nomeNota && nomeSolto(x.nomeNota) === alvo);
+    if(iguais.length && iguais.every(x => x.itemId === iguais[0].itemId && !!x.ignorar === !!iguais[0].ignorar)) v = iguais[0];
+  }
   if(!v) return null;
   if(!v.ignorar && !achar(v.itemId)) return null;     // item do app foi apagado: pede o vínculo de novo
   return v;
@@ -2242,9 +2252,58 @@ function acaoLer(){
 }
 
 /* ---- leitura da nota em dois passos ----
-   O leitor (LEITOR) não aceita ser chamado por outro endereço, então ele abre numa aba à parte e
-   mostra o conteúdo da nota; a pessoa copia tudo e cola aqui (ou escolhe o arquivo baixado). */
-const LEITOR = 'https://lista-de-compras.lucasgoncalves994.workers.dev/api/nota?p=';
+   O navegador não deixa o app ler a página da SEFAZ sozinho. Ela abre numa aba à parte;
+   a pessoa copia o texto todo e cola aqui (ou escolhe a página salva como arquivo). */
+const PAGINA_SEFAZ = 'https://nfce.sefaz.pe.gov.br/nfce/consulta?p=';
+function numBR(s){ const t = (s || '').trim(); return parseFloat(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t) || 0; }
+
+/* lê o TEXTO da página de consulta da SEFAZ-PE (copiado da tela ou tirado do HTML salvo).
+   Essa página não traz código de barras: os itens são reconhecidos pelo nome. */
+function parsePaginaSefaz(bruto, pendente){
+  const txt = (bruto || '').replace(/[\u00a0\u200b]/g, ' ').replace(/\r/g, '');
+  if(/QR\s*Code\s+Inv[áa]lido/i.test(txt)) throw new Error('A SEFAZ disse que o QR Code é inválido. Escaneie de novo o cupom inteiro.');
+  const iTotal = txt.search(/Valor\s+a\s+pagar/i);
+  if(iTotal < 0 || !/\(C[óo]digo:/i.test(txt)) throw new Error('Não encontrei os itens da nota nesse texto. Abra a nota, use "Selecionar tudo", copie e cole aqui.');
+  const rodape = txt.slice(iTotal);
+  if(/CANCELAD[AO]/i.test(rodape)) throw new Error('Esta nota foi CANCELADA na SEFAZ e não pode ser usada.');
+  const re = /([\s\S]*?)\(C[óo]digo:\s*([^)]*)\)\s*Qtde\.?:\s*([\d.,]+)\s*UN:\s*(\S*?)\s*Vl\.\s*Unit\.?:\s*([\d.,]+)\s*Vl\.\s*Total\s*([\d.,]+)/gi;
+  const ultimaLinha = t => { const l = t.split('\n').map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean); return l[l.length - 1] || ''; };
+  const itens = []; let m;
+  while((m = re.exec(txt.slice(0, iTotal)))){
+    let nome = ultimaLinha(m[1]);
+    if(!itens.length) nome = nome.replace(/^.*,\s*[A-Z]{2}\s+(?=\S)/, '');     // texto colado numa linha só: tira o endereço
+    const vUn = numBR(m[5]);
+    itens.push({ n: itens.length + 1, nome, ean: '', un: normUnNota(m[4]), qtd: numBR(m[3]), vUn, desc: 0,
+      pago: Math.round(vUn * 10000) / 10000, key: 'nome:' + normNome(nome) });
+  }
+  const qt = txt.match(/Qtd\.?\s*total\s*de\s*itens:\s*(\d+)/i);
+  if(!itens.length || itens.some(i => !i.nome || !(i.qtd > 0)) || (qt && +qt[1] !== itens.length)){
+    throw new Error('O texto veio incompleto' + (qt ? ' (' + itens.length + ' de ' + qt[1] + ' itens)' : '') + '. Volte à nota, use "Selecionar tudo", copie e cole de novo.');
+  }
+  const mc = rodape.match(/Chave\s+de\s+acesso:\s*((?:\d\s*){44})/i);
+  const chave = mc ? mc[1].replace(/\s/g, '') : (pendente || '').slice(0, 44);
+  if(chave.length !== 44) throw new Error('Não encontrei a chave da nota. Copie a página inteira, até o fim.');
+  const md = rodape.match(/Data\s+de\s+Emiss[ãa]o:\s*(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}:\d{2}:\d{2}))?/i);
+  if(!md) throw new Error('Não encontrei a data da nota. Copie a página inteira, até o fim.');
+  const mt = rodape.match(/Valor\s+a\s+pagar\s*(?:R\$)?\s*:?\s*([\d.,]+)/i);
+  const cab = txt.split(/CNPJ:/i);
+  return {
+    chave, emitidaEm: md[3] + '-' + md[2] + '-' + md[1] + 'T' + (md[4] || '12:00:00') + '-03:00',
+    mercado: ultimaLinha(cab[0]).replace(/^.*ELETR[ÔO]NICA\s+/i, ''), cnpj: ((cab[1] || '').match(/[\d./-]{14,18}/) || [''])[0].replace(/\D/g, ''),
+    total: mt ? numBR(mt[1]) : 0, itens,
+  };
+}
+/* aceita: texto da página, a página salva (HTML) ou o XML da nota */
+function lerConteudoNota(txt){
+  if(/<infNFe[\s>]/.test(txt)) return parseNFCe(limparXmlColado(txt));
+  if(/<html[\s>]/i.test(txt)){
+    const d = new DOMParser().parseFromString(txt, 'text/html');
+    d.querySelectorAll('script,style').forEach(e => e.remove());
+    d.querySelectorAll('div,p,tr,td,li,br,h1,h4').forEach(e => e.before('\n'));
+    return parsePaginaSefaz(d.body.textContent, notaPendente);
+  }
+  return parsePaginaSefaz(txt, notaPendente);
+}
 let notaPendente = null;       // código "p" da nota que falta colar
 function limparXmlColado(txt){
   const t = (txt || '').replace(/\u00a0/g, ' ');
@@ -2258,9 +2317,7 @@ function receberNotaColada(txt){
     let erroLeitor = '';
     try{ erroLeitor = JSON.parse(txt).erro || ''; }catch(e){}
     if(erroLeitor) throw new Error(erroLeitor);
-    const xml = limparXmlColado(txt);
-    if(!xml) throw new Error('Esse texto não é o conteúdo da nota. Abra a nota, selecione tudo, copie e cole aqui.');
-    const n = parseNFCe(xml);
+    const n = lerConteudoNota(txt);
     if(notaPendente && n.chave !== notaPendente.slice(0, 44)) throw new Error('O conteúdo colado é de outra nota. Abra a nota pelo botão do passo 1 e copie de novo.');
     notaAtual = n; notaPendente = null;
     formsNota = {}; soSemVinculo = false;
@@ -2271,17 +2328,17 @@ function receberNotaColada(txt){
 }
 function blocoColarNota(){
   const c = el('div');
-  c.appendChild(el('p', 'sheet-help', '1. Abra a nota. 2. Na página que abrir, selecione tudo e copie. 3. Volte e cole no campo abaixo.'));
+  c.appendChild(el('p', 'sheet-help', '1. Abra a nota na SEFAZ. 2. Segure o dedo em uma palavra, toque em "Selecionar tudo" e em "Copiar". 3. Volte aqui e cole no campo abaixo.'));
   const abrir = el('a', 'user-act', '1. ABRIR A NOTA');
-  abrir.href = LEITOR + encodeURIComponent(notaPendente); abrir.target = '_blank'; abrir.rel = 'noopener';
+  abrir.href = PAGINA_SEFAZ + encodeURIComponent(notaPendente); abrir.target = '_blank'; abrir.rel = 'noopener';
   abrir.style.cssText = 'display:inline-block; text-decoration:none; padding:12px 14px; margin-bottom:10px';
   c.appendChild(abrir);
   const ta = el('textarea', 'backup-text');
-  ta.id = 'notaColada'; ta.placeholder = '3. cole aqui o conteúdo da nota'; ta.spellcheck = false;
+  ta.id = 'notaColada'; ta.placeholder = '3. cole aqui o texto da nota'; ta.spellcheck = false;
   ta.setAttribute('aria-label', 'Conteúdo da nota'); ta.style.height = '90px';
   ta.addEventListener('input', () => { if(ta.value.length > 40) receberNotaColada(ta.value); });
   c.appendChild(ta);
-  const rot = el('label', 'sheet-help', 'Se a nota for baixada como arquivo, escolha-o aqui: ');
+  const rot = el('label', 'sheet-help', 'Ou escolha a nota salva como arquivo: ');
   rot.style.display = 'block';
   const arq = el('input'); arq.type = 'file'; arq.id = 'notaArquivo';
   arq.onchange = async () => { if(arq.files[0]) receberNotaColada(await arq.files[0].text()); };
